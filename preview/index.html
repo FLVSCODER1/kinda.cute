@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="theme-color" content="#fff7f1">
+  <title>kinda. · Enrollment simulator</title>
+  <style>
+    * { box-sizing: border-box }
+    body { margin: 0; color: #421727; background: #fff7f1; font: 1rem/1.45 system-ui, sans-serif }
+    main { width: min(92%, 810px); margin: auto; padding-bottom: 36px }
+    header, .row, .controls { display:flex; justify-content:space-between; align-items:center; gap:12px }
+    header { padding: 22px 0; border-bottom: 1px solid #ebd5d2 }
+    strong { font: 1000 2.3rem/1 system-ui; letter-spacing:-.08em; color:#de2044 }
+    small { font: bold .74rem/1.45 ui-monospace, monospace; text-transform:uppercase; letter-spacing:.09em }
+    h1 { font-size:clamp(2rem, 5.5vw, 3.25rem); line-height:1.08; letter-spacing:-.06em; margin: 7% 0 12px }
+    p { margin:0; max-width:56ch; color:#70525a }
+    section { display:grid; grid-template-columns:1fr 1fr; border-radius:24px; margin:28px 0; overflow:hidden; border:1px solid #ead2d0; background:#fff }
+    .column { padding:clamp(18px,4vw,34px) }
+    fieldset { border:0; margin:0; padding:0 }
+    label { display:flex; align-items:center; padding:11px 0; gap:10px; cursor:pointer }
+    input { accent-color:#d41d41; margin:0; width:18px; height:18px }
+    legend { padding:0; margin:0 0 10px }
+    article { background:#ffdfe1; display:flex; flex-direction:column; justify-content:space-between; gap:28px }
+    svg { width:56px; transform:rotate(10deg) }
+    h2 { font-size:1.85rem; letter-spacing:-.045em; margin:0 0 8px; line-height:1.12 }
+    button { background:white; border:1px solid #cfacae; font:inherit; font-size:.9rem; font-weight:600; border-radius:24px; color:inherit; padding:11px 16px; cursor:pointer }
+    button:hover { background:#fff6f7 }
+    .controls { flex-wrap:wrap; justify-content:start; gap:8px }
+    .controls button:first-child { background:#471728; color:white; border-color:transparent }
+    button:disabled { opacity:.55; cursor:default }
+    footer { font-size:.87rem; color:#73535d }
+    @media(max-width:640px) { section { grid-template-columns:1fr; margin:20px 0 } article {gap:18px} svg {width:36px} header {padding:16px 0} }
+  </style>
+</head>
+<body>
+  <main>
+    <header><strong>kinda.</strong><small>Staging · Test data</small></header>
+    <h1>Who gets through?</h1>
+    <p>Try a fictional enrollment record. Advance the clock to see when the student needs another check.</p>
+    <section>
+      <div class="column">
+        <fieldset id="cases"><legend><small>Choose a scenario</small></legend></fieldset>
+      </div>
+      <article class="column" aria-live="polite">
+        <div class="row">
+          <small id="day"></small>
+          <svg viewBox="0 0 60 55" aria-hidden="true">
+            <path d="M30 52C-19 19 6-12 30 10C54-12 79 19 30 52Z" fill="#ef3653"/>
+            <path d="M22 19v5m16-5v5m-13 5q5 6 10 0" stroke="#421727" stroke-linecap="round" stroke-width="3" fill="none"/>
+          </svg>
+        </div>
+        <div><h2 id="decision"></h2><p id="reason"></p></div>
+        <div class="controls">
+          <button id="advance">Next checkpoint</button>
+          <button id="reset">Reset</button>
+        </div>
+      </article>
+    </section>
+    <footer>Simulation only. No accounts are created. Refreshing clears the session.</footer>
+  </main>
+  <script type="module" src="./lab.mjs"></script>
+</body>
+</html>
