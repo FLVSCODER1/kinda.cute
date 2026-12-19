@@ -10,6 +10,7 @@ export async function build(destination, environment) {
     'public/index.html',
     'public/app.css',
     'public/app.mjs',
+    'public/customize.mjs',
     'public/deck.mjs',
     'public/art.mjs',
     'public/editor.mjs',

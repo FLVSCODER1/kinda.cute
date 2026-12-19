@@ -1,3 +1,4 @@
+import { draft, customize } from './customize.mjs'
 import { portrait, icon } from './art.mjs'
 import { clean, key, suggestions } from './interests.mjs'
 
@@ -10,7 +11,17 @@ const camera =
   '<svg viewBox="0 0 24 24" class="icon" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M2 7h5l2-3h6l2 3h5v13H2Z"/><circle cx="12" cy="13" r="4"/></svg>'
 
 export function blankProfile() {
-  return { name: '', bio: '', photos: [], color: 1, current: 0, offset: 0, tags: [], loading: false }
+  return {
+    ...draft(),
+    name: '',
+    bio: '',
+    photos: [],
+    color: 1,
+    current: 0,
+    offset: 0,
+    tags: [],
+    loading: false,
+  }
 }
 
 function chip(text, className, action) {
@@ -140,11 +151,14 @@ export function mountEditor(root, person) {
     words()
   }
 
+  const renderCard = customize(view, person, photos)
   function photos() {
+    renderCard()
     const list = person.photos
     const cover = find('.photo-content')
     const controls = find('.photo-switch')
     const row = find('.photo-slots')
+    find('.mycard').style.setProperty('--cover-color', colors[person.color])
     find('.mycover').style.setProperty('--cover', colors[person.color])
     find('.colors').replaceChildren(
       ...colors.map((color, i) => {
@@ -199,7 +213,9 @@ export function mountEditor(root, person) {
         if (i === person.current) slot.classList.add('activepic')
         if (!i) show.append(chip('Cover', 'coverlabel'))
         const remove = chip('×', 'remove', () => {
-          list.splice(i, 1)
+          const [removed] = list.splice(i, 1)
+          person.approved = person.approved.filter((src) => src !== removed)
+          if (i === 0) person.checkedCover = null
           person.current = 0
           photos()
         })
@@ -209,11 +225,14 @@ export function mountEditor(root, person) {
       row.append(slot)
     }
     const help = find('.photo-help')
-    help.textContent = person.loading ? 'Preparing photos…' : 'JPG, PNG or WebP · Up to 10 MB each'
+    help.textContent = person.loading
+      ? 'Preparing photos…'
+      : '2–6 samples · Solo cover · JPG, PNG or WebP up to 10 MB'
     if (person.current) {
       help.replaceChildren(
         chip('Make this my cover', 'link-btn', () => {
           list.unshift(...list.splice(person.current, 1))
+          person.checkedCover = null
           person.current = 0
           photos()
         }),
