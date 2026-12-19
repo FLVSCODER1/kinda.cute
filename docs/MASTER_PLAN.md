@@ -10,8 +10,9 @@ the short handoff with each PR. Do not put student details or credentials in thi
 
 - [x] Serve separate preview and public builds. Run the Node test suite before Vercel builds either one.
 - [x] Exercise six fictional enrollment scenarios, recheck and graduation in a browser. No account creation.
-- [ ] Define the server identity and data model. Isolate test data from production. Add a test provider, session expiry, revocation and permission tests. Document the smallest required configuration.
+- [x] Define the server identity and data model. Isolate test data from production. Add a test provider, session expiry, revocation and permission tests. Document the smallest required configuration.
 - [ ] Validate provider support for age, current campus, enrollment, semester renewal, graduation and revocation. A verified mailbox alone is insufficient. Check permitted use of school accounts before relying on them.
+- [ ] Replace the process-local session store with shared storage and test revocation across instances before exposing any server route.
 - [ ] Prove the chosen provider flow with test credentials. Keep verification documents out of app storage. Establish retention, deletion, appeal and incident procedures.
 
 ## December 22–24 · Onboarding
@@ -53,5 +54,5 @@ Deferred until after the pilot review · subscriptions, additional cosmetics, re
 - Check main, open PRs, current deployments and this checklist. Prioritize unfinished work and avoid duplicate builds. Keep the next task actionable. No separate reporting-only session.
 - Run `node --test` and `node scripts/build.mjs` on Node 24 or later. For a local simulation use `VERCEL_ENV=preview node scripts/build.mjs` then `python3 -m http.server 8080 --bind 127.0.0.1 -d dist`. To switch back, rebuild with `VERCEL_ENV=production`.
 - Each PR gets a Vercel preview. Verify the latest commit, tests, intended diff and preview before merging. Confirm main stays healthy and advance the staging branch to tested main by fast-forward only. Never expose preview modules through public routes.
-- December 18 · First pass added the build split, simulator and policy tests. The simulator uses abstract day offsets and trusted mock flags. Production verification, authentication and storage are still outstanding.
-- **Next** · Implement a server-side session boundary and provider interface with synthetic tests for missing proof, expired sessions and denied access. Resolve verification provider feasibility in parallel with app design.
+- **Latest** · The process-local session boundary and one-use synthetic provider tests are in place. Only the verified subject's own draft is eligible. No HTTP routes or real accounts exist. See [the session contract](SESSIONS.md).
+- **Next** · Check provider feasibility for current campus, age, semester renewal, graduation and revocation. Document supported evidence and gaps. If blocked externally, work on the preview-only navigation shell. Shared storage and production authentication remain open.
