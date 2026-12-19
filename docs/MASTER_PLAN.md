@@ -2,7 +2,7 @@
 
 **Target**  January 7, 2027 · **State**  Prelaunch · **Scope**  Allen High School only
 
-Production serves the coming-soon page. Use fictional data in protected previews.
+Production serves the interactive fictional Daily Seven demo. Keep the enrollment lab at `/lab.html` on protected previews only. No real student access.
 Check boxes only for completed, tested work. Keep product decisions here and update
 the short handoff with each PR. Do not put student details or credentials in this public repository.
 
@@ -18,7 +18,7 @@ the short handoff with each PR. Do not put student details or credentials in thi
 
 ## December 22–24 · Onboarding
 
-- [ ] Add responsive Discover, Matches and Me navigation, light and dark themes, rounded type and cherry accents.
+- [x] Add responsive Discover, Matches and Me navigation, light and dark themes, rounded type and cherry accents.
 - [ ] Build profiles, private preferences, seven starter questions, 15 optional follow-ups and a skippable daily question.
 - [ ] Add review states. Screen submissions and edits, including profile photos. Require human approval before initial visibility. Never expose contact information in profiles.
 - [ ] Enforce independent age and enrollment checks on the server. Only current Allen High students aged 14–18 qualify. Exclude other campuses, including separate freshman centers. Recheck each semester and on flags. End access on graduation or turning 19, whichever comes first.
@@ -28,6 +28,7 @@ the short handoff with each PR. Do not put student details or credentials in thi
 - [ ] Test the eligibility policy on synthetic birthday boundaries, including leap years. Proposed gap is two calendar years plus 60 days for under-18 peers, reduced to one year plus 60 days when either is 18. Resolve adult/minor contact and existing-match birthday transitions in safety review before any live use. Keep unreviewed paths closed.
 - [ ] Rank mutually eligible profiles by compatibility. Explain shared interests, keep scores and likes private, and prioritize eligible incoming likes. No public rejection counts or reputation scores.
 - [ ] Offer up to seven profiles and four likes per local day. Share one server-side allowance across pack, swipe and grid. Fewer eligible profiles means a smaller pack. Check concurrency and reset boundaries.
+- [x] Demo the pack opening, individual reveals, swipe and grid modes, a shared four-like counter, sample matches and interest editing using fictional cards.
 - [ ] Add a tear-open pack with face-down cards, individual flips, reveal all and reduced motion. Allow card customization. A pass can return after 30 days. Permanent dismissal and blocking must survive refreshes.
 
 ## December 28–30 · Conversations
@@ -55,5 +56,5 @@ Deferred until after the pilot review · subscriptions, additional cosmetics, re
 - Check main, open PRs, current deployments and this checklist. Prioritize unfinished work and avoid duplicate builds. Keep the next task actionable. No separate reporting-only session.
 - Run `node --test` and `node scripts/build.mjs` on Node 24 or later. For a local simulation use `VERCEL_ENV=preview node scripts/build.mjs` then `python3 -m http.server 8080 --bind 127.0.0.1 -d dist`. To switch back, rebuild with `VERCEL_ENV=production`.
 - Each PR gets a Vercel preview. Verify the latest commit, tests, intended diff and preview before merging. Confirm main stays healthy and advance the staging branch to tested main by fast-forward only. Never expose preview modules through public routes.
-- **Latest** · [Provider feasibility and integration](PROVIDERS.md) cover the session handoff with synthetic tests. No approved live source covers all required evidence yet. Keep signup, discovery and messaging closed.
-- **Next** · Add shared session storage with two-instance revocation tests using isolated local fixtures. No paid services. Keep production storage and provider approval open until proven. If blocked, build the preview-only navigation shell.
+- **Latest** · The homepage has a working, browser-only demo with seven illustrated fictional profiles. Refresh resets all choices. Public and protected builds share the demo. The enrollment simulator moved to `/lab.html` on previews only. No real accounts, matching or chat.
+- **Next** · Add shared session storage and cross-instance revocation tests with isolated fixtures. Keep the demo working and smoke-test its visible controls on each release. Production provider approval and shared storage remain open.
