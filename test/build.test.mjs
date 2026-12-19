@@ -9,6 +9,7 @@ const publicFiles = [
   'app.css',
   'app.mjs',
   'art.mjs',
+  'customize.mjs',
   'deck.mjs',
   'editor.css',
   'editor.mjs',

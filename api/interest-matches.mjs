@@ -1,8 +1,8 @@
 import { clean } from '../public/interests.mjs'
-import { profiles } from '../public/deck.mjs'
+import { roster } from '../public/deck.mjs'
 import { findOverlaps } from '../server/interest-model.mjs'
 
-const sampleTopics = profiles.map((row) => row.slice(1, 3))
+const sampleTopics = roster.map((row) => row.slice(1, 3))
 const reply = (data, status = 200) =>
   Response.json(data, { status, headers: { 'Cache-Control': 'no-store' } })
 

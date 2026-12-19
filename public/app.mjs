@@ -1,14 +1,30 @@
 import { blankProfile, mountEditor, connections } from './editor.mjs'
 import { icon, portrait } from './art.mjs'
-import { profiles, mutual, remaining, decide, fresh } from './deck.mjs'
+import { fit, sample } from './customize.mjs'
+import {
+  roster as profiles,
+  mutual,
+  remaining,
+  startDemo,
+  choose,
+  undo,
+  settle,
+  finish,
+  next,
+  advance,
+  releaseDay,
+  season,
+} from './deck.mjs'
 
 const get = (selector) => document.querySelector(selector)
 const app = get('#app')
 const dialog = get('dialog')
 const label = (name) => name[0].toUpperCase() + name.slice(1)
-const ids = profiles.map((_, i) => i)
+let demo = startDemo(),
+  ids = demo.ids,
+  shift = 0
 let person = blankProfile()
-let state = fresh()
+let state = demo.pack
 let page = 'discover'
 let opening = false
 let toastTimer
@@ -41,15 +57,38 @@ function modes() {
   )
 }
 
+function rank(i) {
+  const topics = profiles[i].slice(1, 3)
+  const result = fit(person, i)
+  if (!result) return -Infinity
+  const learned = topics.reduce((sum, t) => sum + (demo.weights.get(t) || 0), 0)
+  return connections(person.tags, i, topics).length * 3 + result.points + Math.max(-2, Math.min(2, learned))
+}
+function syncPack() {
+  state = demo.pack
+  ids = demo.ids
+  document.body.dataset.season = season(demo.packDay)
+}
 function home() {
-  const date = new Intl.DateTimeFormat('en-US', { weekday: 'long', month: 'short', day: 'numeric' }).format(
-    new Date(),
-  )
+  const edition = season(demo.packDay)
+
+  const date = new Intl.DateTimeFormat('en-US', {
+    weekday: 'long',
+    month: 'short',
+    day: 'numeric',
+    timeZone: 'UTC',
+  }).format(new Date(demo.packDay * 86400000 + 43200000))
   return (
     '<section class="hero"><div class="intro"><div class="eyebrow">' +
     icon('discover') +
+    (demo.day > demo.packDay ? '1 more pack waiting · ' : '') +
     date +
-    '</div><h1>The Daily <br>Seven<em>.</em></h1><p>7 cards. 4 likes. Maybe something.</p></div>' +
+    (edition ? ' · ' + edition + ' edition' : '') +
+    '</div><h1>The Daily <br>Seven<em>.</em></h1><p>' +
+    ids.length +
+    ' cards. ' +
+    remaining(state) +
+    ' likes. Maybe something.</p></div>' +
     get('#wrapper').innerHTML +
     '<div class="cta">' +
     button('open', 'Open pack ' + icon('arrow'), 'btn primary') +
@@ -65,7 +104,7 @@ function card(i, hidden = false) {
   return button(
     (hidden ? 'flip' : 'profile') + '-' + i,
     hidden
-      ? '<small>0' + (i + 1) + '</small>' + get('.word').innerHTML
+      ? '<small>0' + (ids.indexOf(i) + 1) + '</small>' + get('.word').innerHTML
       : portrait(shape) +
           '<b>' +
           name +
@@ -76,7 +115,7 @@ function card(i, hidden = false) {
     'style="--tint:' +
       color +
       '" aria-label="' +
-      (hidden ? 'Reveal card ' + (i + 1) : name + ' · ' + caption) +
+      (hidden ? 'Reveal card ' + (ids.indexOf(i) + 1) : name + ' · ' + caption) +
       '"',
   )
 }
@@ -85,14 +124,26 @@ function updateSharedInterests() {
   for (const item of document.querySelectorAll('.profile .overlap')) {
     const id = Number(item.closest('.profile').dataset.id)
     const shared = connections(person.tags, id, profiles[id].slice(1, 3))
+    shared.push(...(fit(person, id)?.facts || []))
     item.hidden = !shared.length
-    item.textContent = shared.length ? 'Shared interests · ' + shared.join(' · ') : ''
+    item.textContent = shared.length ? 'In common · ' + shared.join(' · ') : ''
   }
 }
 
 function profile(i) {
   const [name, a, b, prompt, color, shape] = profiles[i]
-  const action = state.choices[i]
+  if (!state.viewed.includes(i) && ids.includes(i)) state.viewed.push(i)
+  const action = demo.likes.has(i) ? 'like' : state.choices[i]
+  const goal = sample(i).goal
+  const reaction = demo.likes.get(i)
+  const detail = mutual.has(i) && reaction?.target ? '<p class="reply"></p>' : ''
+  const extras = action
+    ? ''
+    : `<details class="reaction"><summary>Like something specific</summary>
+  <label>Like <select aria-label="Like target">${['Profile', 'Photo', 'Bio', 'Prompt', a, b].map((t) => '<option>' + t + '</option>').join('')}</select></label>
+  <textarea maxlength="120" aria-label="Optional comment" placeholder="Optional comment · demo only"></textarea>
+  <small>Visible here after a sample match. Nothing is sent.</small></details>`
+
   const buttons =
     button('pass-' + i, icon('close') + ' Pass') +
     button(
@@ -111,26 +162,46 @@ function profile(i) {
     '</div>' +
     '<h2 id="profileName">' +
     name +
-    '</h2><div class="inline">' +
+    ', ' +
+    sample(i).age +
+    '</h2><details class="verify"><summary>✓ Demo badge</summary>Sample checks only · enrollment, age and photo. No real person was verified.</details><div class="inline">' +
     [a, b].map((t) => '<span class="pill">' + t + '</span>').join('') +
     '</div>' +
-    '<p>' +
+    '<small>' +
+    goal +
+    '</small><p>Usually up for ' +
+    a.toLowerCase() +
+    ' and ' +
+    b.toLowerCase() +
+    '.</p><small>One thing about me…</small><p>' +
     prompt +
     '</p>' +
     '<strong class="overlap" hidden></strong>' +
+    detail +
+    extras +
     '<div class="actions">' +
     (action
       ? action === 'like'
-        ? mutual.has(i)
-          ? 'Sample match · Chat is off'
-          : 'Liked'
+        ? demo.pending.has(i)
+          ? 'Like pending'
+          : mutual.has(i)
+            ? 'Sample match · Chat is off'
+            : 'Liked'
         : 'Passed'
       : buttons) +
-    '</div></article>'
+    '</div>' +
+    (!action ? button('hide-' + i, 'Don’t show again', 'dismiss') : '') +
+    '</article>'
   )
 }
 
 function discover() {
+  if (demo.done || !ids.length)
+    return (
+      '<section class="panel"><h1>All caught up.</h1><p>New packs arrive at 4:30 PM Central. Only eligible cards can return.</p>' +
+      button('tomorrow', 'Try next day', 'btn primary') +
+      '</section>'
+    )
   if (!state.opened && state.mode === 'pack') return home()
   const pending = ids.filter((i) => !state.choices[i])
   const hidden = (i) => state.mode === 'pack' && !state.seen.includes(i)
@@ -139,19 +210,29 @@ function discover() {
     modes() +
     (ids.some(hidden) ? button('all', 'Reveal all', 'btn primary') : '') +
     '</div>'
+  const bar =
+    '<div class="packbar"><span>' +
+    (demo.day > demo.packDay ? 'Oldest first · 1 more pack waiting' : 'Next drop · 4:30 PM CT') +
+    '</span>' +
+    button('finish', 'Finish pack', 'dismiss', demo.pending.size ? 'disabled' : '') +
+    '</div>'
   if (state.mode === 'swipe')
     return (
       tools +
+      bar +
       (pending.length
         ? '<div class="column"><p class="note">Swipe left to pass or right to like · ' +
           pending.length +
           ' left</p>' +
           profile(pending[0]) +
           '</div>'
-        : '<section class="panel"><h2>That’s all seven.</h2>' + button('grid', 'Review cards') + '</section>')
+        : '<section class="panel"><h2>That’s the whole pack.</h2>' +
+          button('grid', 'Review cards') +
+          '</section>')
     )
   return (
     tools +
+    bar +
     '<p class="note">' +
     (ids.some(hidden) ? 'Tap a card to turn it over.' : 'Select a card to see the profile.') +
     '</p>' +
@@ -162,7 +243,7 @@ function discover() {
 }
 
 function matches() {
-  const matched = ids.filter((i) => state.choices[i] === 'like' && mutual.has(i))
+  const matched = [...demo.likes.keys()].filter((i) => mutual.has(i))
   if (!matched.length)
     return (
       '<section class="panel">' +
@@ -179,6 +260,8 @@ function matches() {
 }
 
 function draw() {
+  syncPack()
+  renderUndo()
   get('nav').innerHTML = ['discover', 'matches', 'me']
     .map((key) =>
       button(
@@ -189,8 +272,8 @@ function draw() {
       ),
     )
     .join('')
-  get('#likes').innerHTML = icon('heart') + remaining(state) + ' left'
-  get('#likes').setAttribute('aria-label', remaining(state) + ' likes left')
+  get('#likes').innerHTML = icon('heart') + (demo.done ? 0 : remaining(state)) + ' left'
+  get('#likes').setAttribute('aria-label', (demo.done ? 0 : remaining(state)) + ' likes left')
   get('#theme').innerHTML = icon(document.documentElement.classList.contains('dark') ? 'sun' : 'moon')
   if (page === 'me') mountEditor(app, person)
   else {
@@ -205,7 +288,17 @@ function modal(content, title = 'modalTitle') {
   dialog.innerHTML = button('close', icon('close'), 'circle', 'aria-label="Close"') + content
   dialog.setAttribute('aria-labelledby', title)
   updateSharedInterests()
+  const article = dialog.querySelector('article')
+  if (article) {
+    const id = Number(article.dataset.id)
+    const note = demo.likes.get(id)?.comment
+    if (article.querySelector('.reply'))
+      article.querySelector('.reply').textContent =
+        'You liked ' + demo.likes.get(id).target + (note ? ' · ' + note : '')
+    if (demo.pending.has(id)) article.append(undoButton(id))
+  }
   dialog.showModal()
+  dialog.scrollTop = 0
 }
 
 function run(action) {
@@ -214,13 +307,22 @@ function run(action) {
   const [key, raw] = action.split('-')
   const i = Number(raw)
   const focus = document.activeElement?.dataset.action
+  const cardEl = dialog.open ? dialog : app
+  const target = cardEl.querySelector('.reaction select')?.value || 'Profile'
+  const comment = cardEl.querySelector('.reaction textarea')?.value.trim() || ''
+  if (key === 'like' && comment && /(@|https?:|www\.|[<>]|(?:\d[ .()-]*){7})/i.test(comment)) {
+    cardEl.querySelector('.reaction').open = true
+    cardEl.querySelector('.reaction small').textContent = 'Remove links, contact details and markup.'
+    return
+  }
   if (dialog.open) dialog.close()
   dialog.replaceChildren()
   if (key === 'close') return
   if (key === 'info')
     return modal(
-      '<h2 id="modalTitle">Try kinda.</h2><p>Open seven fictional cards and spend up to four likes. Try different views or pick interests in Me. Only interest labels go to our server to check for similar hobbies. Your name, bio and pictures stay in this tab. No accounts or messaging. Refresh or reset to start over.</p>' +
-        button('close', 'Got it', 'btn primary'),
+      '<h2 id="modalTitle">Try kinda.</h2><p>Open up to seven fictional cards. Packs arrive at 4:30 PM Central, oldest first. Keep two packs and earn up to one extra like per pack. Undo within 10 seconds. Finish a pack to pass on viewed cards and prioritize unseen cards if out of likes. Try different views or pick interests in Me. Only interest labels go to our server to check for similar hobbies. Your name, bio and pictures stay in this tab. No accounts or messaging. Refresh or reset to start over.</p>' +
+        button('tomorrow', 'Simulate next day', 'btn primary', demo.pending.size ? 'disabled' : '') +
+        button('close', 'Close'),
     )
   if (key === 'reset')
     return modal(
@@ -229,6 +331,38 @@ function run(action) {
         button('confirm', 'Reset', 'btn primary') +
         '</div>',
     )
+  if (key === 'tomorrow') {
+    if (!demo.pending.size) {
+      shift++
+      advance(demo, releaseDay() + shift, rank)
+      page = 'discover'
+      draw()
+    }
+    return
+  }
+  if (key === 'finish')
+    return modal(
+      '<h2 id="modalTitle">Finish this pack?</h2><p>Viewed cards without a like will wait 30 days. ' +
+        (!remaining(state) ? 'Unseen cards get priority next time.' : 'Unseen cards stay eligible.') +
+        '</p>' +
+        button('complete', 'Finish pack', 'btn primary') +
+        button('close', 'Cancel'),
+    )
+  if (key === 'complete') {
+    if (finish(demo)) next(demo, rank)
+    draw()
+    return
+  }
+  if (key === 'undo') {
+    undo(demo, i, Date.now())
+    if (page !== 'me') draw()
+    else {
+      renderUndo()
+      get('#likes').innerHTML = icon('heart') + remaining(state) + ' left'
+      get('#likes').setAttribute('aria-label', remaining(state) + ' likes left')
+    }
+    return
+  }
   if (key === 'profile') return modal(profile(i), 'profileName')
   if (key === 'open') {
     opening = true
@@ -239,7 +373,7 @@ function run(action) {
         state.opened = true
         draw()
         get('.cards').classList.add('dealt')
-        get('[data-action="flip-0"]')?.focus({ preventScroll: true })
+        get('.back')?.focus({ preventScroll: true })
       },
       matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 380,
     )
@@ -251,7 +385,9 @@ function run(action) {
     return
   }
   if (key === 'confirm') {
-    state = fresh()
+    demo = startDemo()
+    shift = 0
+    syncPack()
     person = blankProfile()
     page = 'discover'
   }
@@ -263,22 +399,10 @@ function run(action) {
   }
   if (key === 'flip') state.seen.push(i)
   if (key === 'all') state.seen = [...ids]
-  if (key === 'like' || key === 'pass') {
-    if (!decide(state, i, key)) return toast('All four likes used')
+  if (['like', 'pass', 'hide'].includes(key)) {
+    if (!choose(demo, i, key, Date.now(), key === 'like' ? { target, comment } : {}))
+      return toast('No likes left')
     if (!state.seen.includes(i)) state.seen.push(i)
-    if (key === 'like' && mutual.has(i)) {
-      draw()
-      return modal(
-        portrait(profiles[i][5]) +
-          '<h2 id="modalTitle">It’s mutual!</h2><p>You and ' +
-          profiles[i][0] +
-          ' are a sample match. No messages are sent.</p><div class="actions">' +
-          button('close', 'Keep browsing') +
-          button('matches', 'See matches', 'btn primary') +
-          '</div>',
-      )
-    }
-    toast(key === 'like' ? 'Liked ' + profiles[i][0] : 'Passed')
   }
   draw()
   if (before !== page) window.scrollTo(0, 0)
@@ -300,7 +424,7 @@ dialog.addEventListener('click', (event) => {
 app.addEventListener('pointerdown', (event) => {
   if (!event.isPrimary || event.button !== 0) return
   const target = event.target.closest('.packet, .profile')
-  if (!target || event.target.closest('.profile button')) return
+  if (!target || event.target.closest('.profile button, details, textarea, select')) return
   start = { target, x: event.clientX, y: event.clientY }
   target.setPointerCapture(event.pointerId)
 })
@@ -316,5 +440,48 @@ app.addEventListener('pointerup', (event) => {
   if (target.classList.contains('packet')) run('open')
   else run((dx > 0 ? 'like-' : 'pass-') + target.dataset.id)
 })
+function undoButton(id) {
+  const btn = document.createElement('button')
+  btn.dataset.action = 'undo-' + id
+  const x = demo.pending.get(id)
+  btn.textContent =
+    'Undo ' + { like: 'like', pass: 'pass', hide: 'dismissal' }[x.kind] + ' · ' + profiles[id][0]
+  return btn
+}
+const tray = document.createElement('div')
+tray.className = 'undo'
+tray.setAttribute('aria-live', 'polite')
+document.body.append(tray)
+function renderUndo() {
+  tray.replaceChildren(...[...demo.pending.keys()].map(undoButton))
+}
+let nextClockCheck = 0
+function checkDay(now) {
+  nextClockCheck = now + 1000
+  return advance(demo, releaseDay() + shift, rank)
+}
+setInterval(() => {
+  const now = Date.now()
+  const final = [...demo.pending].filter(([, x]) => x.until <= now)
+  if (final.length) {
+    settle(demo, now)
+    renderUndo()
+    for (const [id, x] of final) {
+      if (x.kind === 'like' && mutual.has(id))
+        toast('Sample match with ' + profiles[id][0] + ' · See Matches')
+      if (dialog.open && dialog.querySelector('article')?.dataset.id === String(id))
+        modal(profile(id), 'profileName')
+    }
+    if (page === 'matches') draw()
+    const tomorrow = get('dialog [data-action="tomorrow"]')
+    if (tomorrow) tomorrow.disabled = !!demo.pending.size
+    const finishBtn = get('[data-action="finish"]')
+    if (finishBtn) finishBtn.disabled = !!demo.pending.size
+  }
+  if (!opening && !dialog.open && now >= nextClockCheck && checkDay(now)) {
+    syncPack()
+    if (page !== 'me') draw()
+  }
+}, 250)
 if (matchMedia('(prefers-color-scheme: dark)').matches) document.documentElement.classList.add('dark')
 draw()
