@@ -1,0 +1,57 @@
+# kinda. · Allen High pilot
+
+**Target**  January 7, 2027 · **State**  Prelaunch · **Scope**  Allen High School only
+
+Production serves the coming-soon page. Use fictional data in protected previews.
+Check boxes only for completed, tested work. Keep product decisions here and update
+the short handoff with each PR. Do not put student details or credentials in this public repository.
+
+## December 19–21 · Foundation
+
+- [x] Serve separate preview and public builds. Run the Node test suite before Vercel builds either one.
+- [x] Exercise six fictional enrollment scenarios, recheck and graduation in a browser. No account creation.
+- [ ] Define the server identity and data model. Isolate test data from production. Add a test provider, session expiry, revocation and permission tests. Document the smallest required configuration.
+- [ ] Validate provider support for age, current campus, enrollment, semester renewal, graduation and revocation. A verified mailbox alone is insufficient. Check permitted use of school accounts before relying on them.
+- [ ] Prove the chosen provider flow with test credentials. Keep verification documents out of app storage. Establish retention, deletion, appeal and incident procedures.
+
+## December 22–24 · Onboarding
+
+- [ ] Add responsive Discover, Matches and Me navigation, light and dark themes, rounded type and cherry accents.
+- [ ] Build profiles, private preferences, seven starter questions, 15 optional follow-ups and a skippable daily question.
+- [ ] Add review states. Screen submissions and edits, including profile photos. Require human approval before initial visibility. Never expose contact information in profiles.
+- [ ] Enforce independent age and enrollment checks on the server. Only current Allen High students aged 14–18 qualify. Exclude other campuses, including separate freshman centers. Recheck each semester and on flags. End access on graduation or turning 19, whichever comes first.
+
+## December 25–27 · Discovery
+
+- [ ] Test the eligibility policy on synthetic birthday boundaries, including leap years. Proposed gap is two calendar years plus 60 days for under-18 peers, reduced to one year plus 60 days when either is 18. Resolve adult/minor contact and existing-match birthday transitions in safety review before any live use. Keep unreviewed paths closed.
+- [ ] Rank mutually eligible profiles by compatibility. Explain shared interests, keep scores and likes private, and prioritize eligible incoming likes. No public rejection counts or reputation scores.
+- [ ] Offer up to seven profiles and four likes per local day. Share one server-side allowance across pack, swipe and grid. Fewer eligible profiles means a smaller pack. Check concurrency and reset boundaries.
+- [ ] Add a tear-open pack with face-down cards, individual flips, reveal all and reduced motion. Allow card customization. A pass can return after 30 days. Permanent dismissal and blocking must survive refreshes.
+
+## December 28–30 · Conversations
+
+- [ ] Support mutual matches, randomly chosen first speaker, optional shared-interest prompts and text chat. Check authorization on every read and send.
+- [ ] Archive after 14 inactive days. Offer an independent, private check-in 14 days after matching. Going well pauses inbound and outbound discovery until manually resumed, with a monthly check-in. Didn't work out excludes the pair. Skipping changes nothing.
+- [ ] Add per-category notification controls, global privacy, mute all and customizable quiet hours defaulting to 10 pm–7 am local. Avoid sensitive lock-screen content.
+
+## December 31–January 2 · Safety and privacy
+
+- [ ] Make blocking, unmatching and reporting accessible from profiles, matches and archived chats. Enforce mutual invisibility and revoke stale access immediately.
+- [ ] Add severity-based text warnings and blocking, a restricted incident queue, human escalation and appeals. Audit moderator access. Never let ordinary members or peer testers browse private messages.
+- [ ] Test deletion, rate limits, abuse prevention, notification privacy, emergency disablement and moderation coverage. Confirm trained reviewer availability and response expectations.
+
+## January 3–7 · Release decision
+
+- [ ] Jan 3–4 · Exercise end-to-end fictional accounts on the protected staging branch. Cover sparse pools, transfers, provider failures, suspension, reporting, blocked users, time shifts and accessibility.
+- [ ] Jan 5–6 · Rehearse rollback and incident handling. Document privacy, consent, safety, policy and applicable legal review, including relevant Texas online dating disclosures. Verify approval and operational ownership before real enrollment.
+- [ ] Jan 7 · Report test evidence and a release decision. Keep real signup and student interactions closed if readiness is unresolved. A working simulation alone does not establish launch readiness.
+
+Deferred until after the pilot review · subscriptions, additional cosmetics, relationship activities, Instagram exchange, voice and media messages. No paid visibility or paid retries.
+
+## Development and handoff
+
+- Check main, open PRs, current deployments and this checklist. Prioritize unfinished work and avoid duplicate builds. Keep the next task actionable. No separate reporting-only session.
+- Run `node --test` and `node scripts/build.mjs` on Node 24 or later. For a local simulation use `VERCEL_ENV=preview node scripts/build.mjs` then `python3 -m http.server 8080 --bind 127.0.0.1 -d dist`. To switch back, rebuild with `VERCEL_ENV=production`.
+- Each PR gets a Vercel preview. Verify the latest commit, tests, intended diff and preview before merging. Confirm main stays healthy and advance the staging branch to tested main by fast-forward only. Never expose preview modules through public routes.
+- December 18 · First pass added the build split, simulator and policy tests. The simulator uses abstract day offsets and trusted mock flags. Production verification, authentication and storage are still outstanding.
+- **Next** · Implement a server-side session boundary and provider interface with synthetic tests for missing proof, expired sessions and denied access. Resolve verification provider feasibility in parallel with app design.
