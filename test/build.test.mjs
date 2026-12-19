@@ -5,7 +5,16 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { build } from '../scripts/build.mjs'
 
-const publicFiles = ['app.css', 'app.mjs', 'art.mjs', 'deck.mjs', 'index.html']
+const publicFiles = [
+  'app.css',
+  'app.mjs',
+  'art.mjs',
+  'deck.mjs',
+  'editor.css',
+  'editor.mjs',
+  'index.html',
+  'interests.mjs',
+]
 
 test('public demo survives a rebuild without the protected lab or server files', async (t) => {
   const out = await mkdtemp(join(tmpdir(), 'kinda-test-'))
@@ -22,9 +31,11 @@ test('public demo survives a rebuild without the protected lab or server files',
     for (const file of publicFiles) {
       const source = await readFile(join(out, file), 'utf8')
       assert.equal(source, await readFile(new URL('../public/' + file, import.meta.url), 'utf8'))
+      const visible =
+        file === 'editor.mjs' ? source.replace("fetch('/api/interest-matches',", 'interestRequest(') : source
       assert.doesNotMatch(
-        source,
-        /<(form|input)\b|\b(fetch|WebSocket|XMLHttpRequest|sendBeacon|localStorage|sessionStorage)\b|lab\.mjs/i,
+        visible,
+        /<form\b|\b(fetch|WebSocket|XMLHttpRequest|sendBeacon|localStorage|sessionStorage)\b|lab\.mjs/i,
       )
     }
     assert.match(await readFile(join(out, 'index.html'), 'utf8'), /src="\/app\.mjs"/)

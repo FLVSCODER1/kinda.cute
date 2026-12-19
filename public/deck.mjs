@@ -24,7 +24,7 @@ export const profiles = [
     '#ffcf94',
     'sun',
   ],
-  ['Noa', 'Music', 'Guitar', 'I take playlist names way too seriously.', '#a8d9ff', 'cloud'],
+  ['Noa', 'Music', 'E guitar', 'I take playlist names way too seriously.', '#a8d9ff', 'cloud'],
   [
     'Sam',
     'Tennis',
@@ -38,7 +38,7 @@ export const profiles = [
 export const mutual = new Set([0, 3, 5])
 export const limit = 4
 export function fresh() {
-  return { opened: false, seen: [], choices: {}, interests: ['Guitar', 'Movies', 'Art'], mode: 'pack' }
+  return { opened: false, seen: [], choices: {}, mode: 'pack' }
 }
 export function remaining(state) {
   return limit - Object.values(state.choices).filter((value) => value === 'like').length

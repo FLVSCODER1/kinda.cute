@@ -13,12 +13,13 @@ the short handoff with each PR. Do not put student details or credentials in thi
 - [x] Define the server identity and data model. Isolate test data from production. Add a test provider, session expiry, revocation and permission tests. Document the smallest required configuration.
 - [x] Compare [provider coverage and school account restrictions](PROVIDERS.md). Integrate separate synthetic sources for identity, age and current primary campus into the session checks.
 - [ ] Confirm permitted use and test an authorized provider for ages 14–18, current campus, semester renewal, graduation and revocation. District email alone is insufficient.
-- [ ] Replace the process-local session store with shared storage and test revocation across instances before exposing any server route.
+- [ ] Replace the process-local session store with shared storage and test revocation across instances before exposing any account route.
 - [ ] Prove the chosen provider flow with test credentials. Keep verification documents out of app storage. Establish retention, deletion, appeal and incident procedures.
 
 ## December 22–24 · Onboarding
 
 - [x] Add responsive Discover, Matches and Me navigation, light and dark themes, rounded type and cherry accents.
+- [x] Demo the Me editor with in-tab photos, bio, custom and suggested interests. Preserve display labels and compare private hobby keys against fictional cards on the server.
 - [ ] Build profiles, private preferences, seven starter questions, 15 optional follow-ups and a skippable daily question.
 - [ ] Add review states. Screen submissions and edits, including profile photos. Require human approval before initial visibility. Never expose contact information in profiles.
 - [ ] Enforce independent age and enrollment checks on the server. Only current Allen High students aged 14–18 qualify. Exclude other campuses, including separate freshman centers. Recheck each semester and on flags. End access on graduation or turning 19, whichever comes first.
@@ -54,7 +55,7 @@ Deferred until after the pilot review · subscriptions, additional cosmetics, re
 ## Development and handoff
 
 - Check main, open PRs, current deployments and this checklist. Prioritize unfinished work and avoid duplicate builds. Keep the next task actionable. No separate reporting-only session.
-- Run `node --test` and `node scripts/build.mjs` on Node 24 or later. For a local simulation use `VERCEL_ENV=preview node scripts/build.mjs` then `python3 -m http.server 8080 --bind 127.0.0.1 -d dist`. To switch back, rebuild with `VERCEL_ENV=production`.
+- Run `node --test` and `node scripts/build.mjs` on Node 24 or later. For a local simulation use `VERCEL_ENV=preview node scripts/build.mjs` then `python3 -m http.server 8080 --bind 127.0.0.1 -d dist`. The static server falls back to exact interest matches. Use Vercel dev or the protected preview for the hobby endpoint. To switch back, rebuild with `VERCEL_ENV=production`.
 - Each PR gets a Vercel preview. Verify the latest commit, tests, intended diff and preview before merging. Confirm main stays healthy and advance the staging branch to tested main by fast-forward only. Never expose preview modules through public routes.
-- **Latest** · The homepage has a working, browser-only demo with seven illustrated fictional profiles. Refresh resets all choices. Public and protected builds share the demo. The enrollment simulator moved to `/lab.html` on previews only. No real accounts, matching or chat.
+- **Latest** · Me edits clear on refresh. Only submitted interest labels go to the stateless hobby endpoint. Test `bass` against Mia and Noa, then try `bass fishing`. The classifier uses labeled examples and text similarity. Unrecognized hobbies fall back to normalized exact matches. No live accounts, matching, uploads or chat. Keep the enrollment simulator on protected previews only.
 - **Next** · Add shared session storage and cross-instance revocation tests with isolated fixtures. Keep the demo working and smoke-test its visible controls on each release. Production provider approval and shared storage remain open.

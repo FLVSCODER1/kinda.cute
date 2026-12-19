@@ -1,3 +1,4 @@
+import { blankProfile, mountEditor, connections } from './editor.mjs'
 import { icon, portrait } from './art.mjs'
 import { profiles, mutual, remaining, decide, fresh } from './deck.mjs'
 
@@ -6,7 +7,7 @@ const app = get('#app')
 const dialog = get('dialog')
 const label = (name) => name[0].toUpperCase() + name.slice(1)
 const ids = profiles.map((_, i) => i)
-const topics = [...new Set(profiles.flatMap((p) => p.slice(1, 3)))]
+let person = blankProfile()
 let state = fresh()
 let page = 'discover'
 let opening = false
@@ -80,9 +81,17 @@ function card(i, hidden = false) {
   )
 }
 
+function updateSharedInterests() {
+  for (const item of document.querySelectorAll('.profile .overlap')) {
+    const id = Number(item.closest('.profile').dataset.id)
+    const shared = connections(person.tags, id, profiles[id].slice(1, 3))
+    item.hidden = !shared.length
+    item.textContent = shared.length ? 'Shared interests · ' + shared.join(' · ') : ''
+  }
+}
+
 function profile(i) {
   const [name, a, b, prompt, color, shape] = profiles[i]
-  const shared = [a, b].filter((topic) => state.interests.includes(topic))
   const action = state.choices[i]
   const buttons =
     button('pass-' + i, icon('close') + ' Pass') +
@@ -108,7 +117,7 @@ function profile(i) {
     '<p>' +
     prompt +
     '</p>' +
-    (shared.length ? '<strong>In common · ' + shared.join(' & ') + '</strong>' : '') +
+    '<strong class="overlap" hidden></strong>' +
     '<div class="actions">' +
     (action
       ? action === 'like'
@@ -169,28 +178,6 @@ function matches() {
   )
 }
 
-function me() {
-  return (
-    '<section class="panel">' +
-    portrait('cat') +
-    '<h1>My interests</h1><p>Pick interests to see what you share with the fictional profiles. These choices clear on refresh.</p>' +
-    '<div class="actions">' +
-    topics
-      .map((t, i) =>
-        button(
-          'topic-' + i,
-          t,
-          'pill' + (state.interests.includes(t) ? ' selected' : ''),
-          'aria-pressed="' + state.interests.includes(t) + '"',
-        ),
-      )
-      .join('') +
-    '</div>' +
-    button('grid', 'See cards ' + icon('arrow'), 'btn primary') +
-    '</section>'
-  )
-}
-
 function draw() {
   get('nav').innerHTML = ['discover', 'matches', 'me']
     .map((key) =>
@@ -205,17 +192,25 @@ function draw() {
   get('#likes').innerHTML = icon('heart') + remaining(state) + ' left'
   get('#likes').setAttribute('aria-label', remaining(state) + ' likes left')
   get('#theme').innerHTML = icon(document.documentElement.classList.contains('dark') ? 'sun' : 'moon')
-  app.innerHTML = page === 'discover' ? discover() : page === 'me' ? me() : matches()
+  if (page === 'me') mountEditor(app, person)
+  else {
+    person.refreshTags = updateSharedInterests
+    person.refreshPhotos = person.photoError = undefined
+    app.innerHTML = page === 'discover' ? discover() : matches()
+    updateSharedInterests()
+  }
 }
 
 function modal(content, title = 'modalTitle') {
   dialog.innerHTML = button('close', icon('close'), 'circle', 'aria-label="Close"') + content
   dialog.setAttribute('aria-labelledby', title)
+  updateSharedInterests()
   dialog.showModal()
 }
 
 function run(action) {
   if (opening) return
+  const before = page
   const [key, raw] = action.split('-')
   const i = Number(raw)
   const focus = document.activeElement?.dataset.action
@@ -224,12 +219,12 @@ function run(action) {
   if (key === 'close') return
   if (key === 'info')
     return modal(
-      '<h2 id="modalTitle">Try kinda.</h2><p>Open seven fictional cards and spend up to four likes. Try different views or pick interests in Me. No accounts, messages or real students. Refresh or reset to start over.</p>' +
+      '<h2 id="modalTitle">Try kinda.</h2><p>Open seven fictional cards and spend up to four likes. Try different views or pick interests in Me. Only interest labels go to our server to check for similar hobbies. Your name, bio and pictures stay in this tab. No accounts or messaging. Refresh or reset to start over.</p>' +
         button('close', 'Got it', 'btn primary'),
     )
   if (key === 'reset')
     return modal(
-      '<h2 id="modalTitle">Reset your demo?</h2><p>This restores all seven cards, four likes and the original interests.</p><div class="actions">' +
+      '<h2 id="modalTitle">Reset your demo?</h2><p>This clears your profile and photos and restores all seven cards and four likes.</p><div class="actions">' +
         button('close', 'Cancel') +
         button('confirm', 'Reset', 'btn primary') +
         '</div>',
@@ -250,9 +245,14 @@ function run(action) {
     )
     return
   }
-  if (key === 'theme') document.documentElement.classList.toggle('dark')
+  if (key === 'theme') {
+    document.documentElement.classList.toggle('dark')
+    get('#theme').innerHTML = icon(document.documentElement.classList.contains('dark') ? 'sun' : 'moon')
+    return
+  }
   if (key === 'confirm') {
     state = fresh()
+    person = blankProfile()
     page = 'discover'
   }
   if (['discover', 'matches', 'me'].includes(key)) page = key
@@ -260,12 +260,6 @@ function run(action) {
     state.mode = key
     page = 'discover'
     if (key !== 'pack') state.opened = true
-  }
-  if (key === 'topic') {
-    const t = topics[i]
-    state.interests = state.interests.includes(t)
-      ? state.interests.filter((value) => value !== t)
-      : [...state.interests, t]
   }
   if (key === 'flip') state.seen.push(i)
   if (key === 'all') state.seen = [...ids]
@@ -287,6 +281,7 @@ function run(action) {
     toast(key === 'like' ? 'Liked ' + profiles[i][0] : 'Passed')
   }
   draw()
+  if (before !== page) window.scrollTo(0, 0)
   if (document.activeElement === document.body && focus) {
     get('[data-action="' + (key === 'flip' ? 'profile-' + i : focus) + '"]')?.focus({ preventScroll: true })
   }
