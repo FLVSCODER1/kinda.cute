@@ -6,7 +6,16 @@ const root = fileURLToPath(new URL('../', import.meta.url))
 
 // Copy a fixed list. No preview assets, scripts or test records in production.
 export async function build(destination, environment) {
-  const files = ['public/index.html', 'public/app.css', 'public/app.mjs', 'public/deck.mjs', 'public/art.mjs']
+  const files = [
+    'public/index.html',
+    'public/app.css',
+    'public/app.mjs',
+    'public/deck.mjs',
+    'public/art.mjs',
+    'public/editor.mjs',
+    'public/editor.css',
+    'public/interests.mjs',
+  ]
   if (environment === 'preview') files.push('preview/index.html', 'preview/lab.mjs', 'src/enrollment.mjs')
   await rm(destination, { recursive: true, force: true })
   await mkdir(destination, { recursive: true })

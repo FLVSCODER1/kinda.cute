@@ -1,0 +1,466 @@
+.editor {
+  width: 100%;
+  max-width: 978px;
+  margin: auto;
+}
+.edit-title,
+.field-heading,
+.basic,
+.photo-slots,
+.colors,
+.composer,
+.tag-list,
+.mytags,
+.options,
+.photo-switch,
+.addpic,
+.insert {
+  display: flex;
+  align-items: center;
+}
+.edit-title,
+.field-heading {
+  justify-content: space-between;
+  gap: 12px;
+}
+.edit-title {
+  margin-bottom: 24px;
+}
+.edit-title h1 {
+  font-size: clamp(36px, 4vw, 54px);
+}
+.edit-title .btn {
+  padding: 11px 21px;
+  min-height: 45px;
+  font-size: 15px;
+}
+.edit-body {
+  display: grid;
+  grid-template-columns: minmax(0, 35fr) minmax(0, 57fr);
+  align-items: start;
+  gap: clamp(20px, 5vw, 64px);
+}
+.edit-body aside {
+  position: sticky;
+  top: 18px;
+  min-width: 0;
+}
+.mycard {
+  border: 1px solid var(--line);
+  padding: 10px;
+  background: var(--paper);
+  border-radius: 29px;
+  box-shadow:
+    0 12px 25px #5517290a,
+    0 4px 0 var(--line);
+}
+.mycover {
+  position: relative;
+  aspect-ratio: 1.14;
+  overflow: hidden;
+  border-radius: 21px;
+  background:
+    radial-gradient(#ffffff60 1.5px, transparent 2px) 0 0 / 20px 20px,
+    var(--cover);
+}
+.photo-content {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+.photo-content svg {
+  width: 64%;
+  transform: rotate(-8deg);
+  max-width: 240px;
+  filter: drop-shadow(0 6px 0 #3e223019);
+}
+.viewlabel,
+.coverlabel {
+  position: absolute;
+  background: #fff8f2eb;
+  color: #341926;
+  letter-spacing: 0.08em;
+  font-weight: 800;
+  text-transform: uppercase;
+  line-height: 1;
+  border-radius: 28px;
+}
+.viewlabel {
+  top: 14px;
+  left: 14px;
+  font-size: 10px;
+  padding: 8px 10px;
+}
+.photo-switch {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #23101bb0;
+  border-radius: 24px;
+}
+.photo-switch:empty {
+  display: none;
+}
+.step {
+  display: grid;
+  place-items: center;
+  width: 27px;
+  height: 30px;
+}
+.step:before {
+  content: '';
+  height: 7px;
+  width: 7px;
+  border-radius: 6px;
+  background: #ffffff80;
+}
+.step[aria-pressed='true']:before {
+  background: white;
+  width: 14px;
+}
+.mywords {
+  padding: 20px 14px 14px;
+  overflow-wrap: anywhere;
+}
+.mywords h2 {
+  font-size: 33px;
+}
+.mywords p {
+  white-space: pre-wrap;
+  margin: 10px 0 0;
+  font-size: 16px;
+}
+.mytags,
+.options,
+.tag-list {
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.mytags:not(:empty) {
+  margin-top: 16px;
+}
+.badge,
+.chosen,
+.option {
+  font-size: 14px;
+  border-radius: 25px;
+  font-weight: 650;
+  padding: 8px 13px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.badge {
+  background: color-mix(in srgb, var(--ink) 6%, var(--paper));
+  padding: 6px 11px;
+  font-size: 13px;
+}
+.colors {
+  justify-content: center;
+  gap: 14px;
+  margin: 26px 0 18px;
+}
+.shade {
+  height: 26px;
+  width: 26px;
+  border-radius: 50%;
+  border: 1px solid #34201618;
+}
+.shade[aria-pressed='true'] {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
+}
+.private-note {
+  text-align: center;
+  font-size: 13px;
+  max-width: 330px;
+  margin: auto;
+  text-wrap: balance;
+}
+.edit-fields {
+  min-width: 0;
+}
+.field-heading,
+.basic label {
+  margin: 0 0 10px;
+}
+.field-heading h3,
+.edit-fields label {
+  font-size: 18px;
+  font-weight: 750;
+  letter-spacing: -0.035em;
+  line-height: 1.3;
+}
+.basic {
+  align-items: stretch;
+  flex-direction: column;
+  margin: 18px 0;
+}
+.edit-fields small,
+.photo-help,
+#interest-help,
+.lookup-state {
+  font-size: 13px;
+  color: var(--sub);
+  font-weight: 500;
+}
+.photo-help,
+#interest-help,
+.lookup-state:not(:empty) {
+  margin-top: 8px;
+}
+.photo-slots {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 10px;
+}
+.slot {
+  position: relative;
+  aspect-ratio: 0.88;
+  min-width: 0;
+}
+.slot button:not(.remove) {
+  width: 100%;
+  height: 100%;
+  border-radius: 15px;
+  overflow: hidden;
+  position: absolute;
+  inset: 0;
+}
+.addpic {
+  justify-content: center;
+  background: var(--paper);
+  color: var(--sub);
+  border: 1.5px dashed color-mix(in srgb, var(--sub) 43%, transparent);
+}
+.addpic:hover,
+.slot:first-child .addpic {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--soft);
+}
+.addpic svg {
+  width: 24px;
+  height: 24px;
+}
+.coverlabel {
+  left: 4px;
+  bottom: 5px;
+  letter-spacing: 0;
+  font-size: 10px;
+  padding: 5px 6px;
+}
+.editor img {
+  display: block;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.activepic .showpic {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.remove {
+  position: absolute;
+  top: -6px;
+  right: -4px;
+  width: 26px;
+  height: 26px;
+  font: 700 20px/24px system-ui;
+  border-radius: 50%;
+  color: var(--ink);
+  background: var(--paper);
+  box-shadow: 0 1px 6px #3218;
+}
+.edit-fields input:not([type='file']),
+.edit-fields textarea {
+  font: inherit;
+  letter-spacing: inherit;
+  color: var(--ink);
+  background: var(--paper);
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  padding: 13px 15px;
+  min-width: 0;
+  display: block;
+}
+.edit-fields input::placeholder,
+.edit-fields textarea::placeholder {
+  color: var(--sub);
+  opacity: 0.83;
+}
+.edit-fields textarea {
+  resize: vertical;
+  min-height: 92px;
+  margin-bottom: 18px;
+}
+.edit-fields input:focus,
+.edit-fields textarea:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.composer {
+  position: relative;
+}
+.composer #interest {
+  padding-right: 92px;
+}
+.insert {
+  position: absolute;
+  right: 6px;
+  top: 6px;
+  bottom: 6px;
+  color: white;
+  background: var(--red);
+  border-radius: 11px;
+  font-size: 14px;
+  padding: 0 12px;
+  gap: 5px;
+  font-weight: 750;
+}
+.insert svg {
+  width: 17px;
+}
+.chosen {
+  background: var(--soft);
+  color: var(--accent);
+}
+.tag-list:not(:empty) {
+  margin-top: 14px;
+}
+.chosen:hover {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.suggested {
+  margin-top: 17px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.suggested h4 {
+  margin: 0;
+  font-size: 15px;
+}
+.more,
+.link-btn {
+  color: var(--accent);
+  font-size: 14px;
+  font-weight: 700;
+}
+.option {
+  border: 1px solid var(--line);
+  background: var(--paper);
+}
+.option:hover {
+  border-color: var(--accent);
+}
+.overlap {
+  color: var(--accent);
+  overflow-wrap: anywhere;
+  font-size: 15px;
+}
+@media (max-width: 740px) {
+  .edit-title {
+    margin-bottom: 16px;
+  }
+  .edit-title .btn {
+    padding: 9px 14px;
+    font-size: 14px;
+    min-height: 40px;
+  }
+  .edit-body {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+  }
+  .edit-body aside,
+  .edit-fields {
+    width: 100%;
+    position: static;
+  }
+  .mycard {
+    display: flex;
+    gap: 14px;
+    align-items: center;
+    padding: 9px;
+    border-radius: 21px;
+  }
+  .mycover {
+    width: 35%;
+    aspect-ratio: 0.88;
+    flex-shrink: 0;
+    border-radius: 15px;
+  }
+  .viewlabel,
+  .photo-switch {
+    display: none;
+  }
+  .mywords {
+    padding: 6px 6px 6px 0;
+    min-width: 0;
+  }
+  .mywords h2 {
+    font-size: 25px;
+  }
+  .mywords p {
+    font-size: 14px;
+    margin: 5px 0 0;
+  }
+  .mytags:not(:empty) {
+    margin-top: 9px;
+    gap: 4px;
+  }
+  .badge {
+    font-size: 12px;
+    padding: 4px 8px;
+  }
+  .colors {
+    margin: 20px 0 12px;
+  }
+  .shade {
+    width: 23px;
+    height: 23px;
+  }
+  .photo-slots {
+    gap: 7px;
+  }
+  .slot {
+    aspect-ratio: 0.72;
+  }
+  .slot button:not(.remove) {
+    border-radius: 10px;
+  }
+  .coverlabel {
+    font-size: 9px;
+    left: 2px;
+    padding: 4px;
+  }
+  .remove {
+    top: -8px;
+  }
+  .editor {
+    padding-bottom: 15px;
+  }
+  .edit-fields input,
+  .edit-fields textarea {
+    scroll-margin: 100px;
+  }
+  .editor button {
+    scroll-margin: 96px;
+  }
+}
+@media (max-width: 360px) {
+  .photo-slots {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+  }
+  .slot {
+    aspect-ratio: 1.2;
+  }
+  .edit-title h1 {
+    font-size: 30px;
+  }
+}
