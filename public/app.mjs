@@ -1,3 +1,4 @@
+import { hasContact } from './safety.mjs'
 import { loadDisplay, saveDisplay, clearDisplay } from './preferences.mjs'
 import { sampleCards } from './samples.mjs'
 import { bindWrapper, tear, deal, flip } from './pack.mjs'
@@ -388,7 +389,7 @@ function run(action) {
   const cardEl = dialog.open ? dialog : app
   const target = cardEl.querySelector('.reaction select')?.value || 'Profile'
   const comment = cardEl.querySelector('.reaction textarea')?.value.trim() || ''
-  if (key === 'like' && comment && /(@|https?:|www\.|[<>]|(?:\d[ .()-]*){7})/i.test(comment)) {
+  if (key === 'like' && comment && (hasContact(comment) || /[<>]/.test(comment))) {
     cardEl.querySelector('.reaction').open = true
     cardEl.querySelector('.reaction small').textContent = 'Remove links, contact details and markup.'
     return

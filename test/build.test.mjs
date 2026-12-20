@@ -18,6 +18,7 @@ const publicFiles = [
   'interests.mjs',
   'pack.mjs',
   'preferences.mjs',
+  'safety.mjs',
   'samples.html',
   'samples.mjs',
 ]

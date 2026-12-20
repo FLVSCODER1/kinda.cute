@@ -1,3 +1,4 @@
+import { cardText, guardField } from './safety.mjs'
 import { draft, customize } from './customize.mjs'
 import { portrait, icon } from './art.mjs'
 import { clean, key, suggestions } from './interests.mjs'
@@ -136,9 +137,12 @@ export function mountEditor(root, person) {
     picker = find('[type=file]')
   name.value = person.name
   bio.value = person.bio
+  guardField(name, 'name-warning')
+  guardField(bio, 'bio-warning')
   function words() {
-    find('.mywords h2').textContent = person.name.trim() || 'You'
-    find('.mywords p').textContent = person.bio.trim() || 'Add a bio to tell your story.'
+    renderCard()
+    find('.mywords h2').textContent = cardText(person.name) || 'You'
+    find('.mywords p').textContent = cardText(person.bio) || 'Add a bio to tell your story.'
     find('#bio-count').textContent = person.bio.length + ' / 300'
     find('.mytags').replaceChildren(...person.tags.map((t) => chip(t.label, 'badge')))
   }
@@ -245,7 +249,8 @@ export function mountEditor(root, person) {
     if (person.loading || !files.length) return
     person.loading = true
     photos()
-    let skipped = 0
+    let skipped = 0,
+      duplicates = 0
     try {
       for (const file of files) {
         if (person.photos.length >= limit) {
@@ -253,7 +258,9 @@ export function mountEditor(root, person) {
           continue
         }
         try {
-          person.photos.push(await localPhoto(file))
+          const photo = await localPhoto(file)
+          if (person.photos.includes(photo)) duplicates++
+          else person.photos.push(photo)
         } catch {
           skipped++
         }
@@ -261,16 +268,18 @@ export function mountEditor(root, person) {
     } finally {
       person.loading = false
       person.refreshPhotos?.()
-      if (skipped) person.photoError?.(skipped)
+      if (skipped || duplicates) person.photoError?.(skipped, duplicates)
     }
   }
   person.refreshPhotos = () => {
     if (view.isConnected) photos()
   }
-  person.photoError = (n) => {
-    if (view.isConnected)
-      find('.photo-help').textContent =
-        n + ' skipped. Choose up to 6 JPG, PNG or WebP files under 10 MB each.'
+  person.photoError = (skipped, duplicates) => {
+    if (!view.isConnected) return
+    const messages = []
+    if (duplicates) messages.push('Already added. Choose a different photo.')
+    if (skipped) messages.push(skipped + ' skipped. Choose up to 6 JPG, PNG or WebP files up to 10 MB each.')
+    find('.photo-help').append(chip(messages.join(' '), 'photo-warning'))
   }
 
   const status = find('.lookup-state')

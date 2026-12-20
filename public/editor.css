@@ -648,3 +648,14 @@ body[data-season='Prom'] .packet,
 body[data-season='Homecoming'] .packet {
   --foil: linear-gradient(135deg, #412389, #9851a9);
 }
+
+.edit-fields .contact-warning:not(:empty),
+.photo-warning {
+  display: block;
+  margin: 6px 0;
+  color: var(--accent);
+  font-weight: 650;
+}
+.edit-fields [aria-invalid='true'] {
+  border-color: var(--accent);
+}

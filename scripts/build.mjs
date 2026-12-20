@@ -35,6 +35,7 @@ export async function build(destination, environment) {
     'public/interests.mjs',
     'public/pack.mjs',
     'public/preferences.mjs',
+    'public/safety.mjs',
     'public/samples.html',
   ]
   if (environment === 'preview') files.push('preview/index.html', 'preview/lab.mjs', 'src/enrollment.mjs')
