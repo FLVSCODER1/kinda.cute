@@ -22,13 +22,26 @@ Pass an explicit shared store and a separate `store.permits` adapter. The permit
 
 | Operation | Session store | Permit store |
 | --- | --- | --- |
-| Insert | `insert(digest, session)` | `insert(digest, expiresAt, now, epoch)` |
+| Insert | `insert(digest, session, generation)` | `insert(digest, expiresAt, now, epoch)` |
 | Read | `get(digest)` returns the session | `get(digest)` returns the numeric expiry |
 | Remove | `remove(digest)` | `remove(digest)` |
 
 Use create-only writes, strongly consistent reads and idempotent deletion. Inserts and removals must acknowledge success with boolean true. Return null or undefined for an absent key. Throw on an outage. Support concurrent workers, enforce expiry on reads and purge expired records in both stores even without new traffic. A late insert after a timeout may leave an orphan until expiry. Never recreate a deleted half from the surviving record, including after backup restoration.
 
 Await `revoke(token)`. The service tries both deletions. True means at least one store confirmed absence, ending access even if the other still needs cleanup. False means neither confirmed it. A token may still work after recovery in this case. Retry revocation through a trusted caller and never report a confirmed logout on failure. Denial of a single request alone does not prove durable revocation. Calls have a five-second timeout per dependency by default. Adapters must also enforce their own deadlines and cancel outstanding network requests.
+
+## Account deletion and session cleanup
+
+Only the session step below is implemented, using synthetic stores. There is no account deletion route or deployed cleanup worker. Never accept a subject supplied by a browser as authority to delete data.
+
+1. Verify the requester and resolve the subject from trusted server records. Disable access at the identity provider, invalidate its revision and stop new proofs before starting. Keep it disabled throughout retries.
+2. Call `eraseSessions(store, subject)` from trusted maintenance code. The primary store must advance its issuance generation, queue the subject’s permit digests and delete all their session rows in one transaction. A false result means retry. A true result confirms the primary transaction only.
+3. Run `drainPermits(store)` until it reports an empty queue. Each call handles at most 64 digests. Delete the permit before acknowledging the queue item. A failed or lost acknowledgement leaves the digest for retry after restart. Configure deadlines and retry backoff in the deployed maintenance worker.
+4. Before any live rollout, inventory profiles, media, messages, verification providers, moderation holds, backups and log exports. Assign deletion owners and retention limits, check outstanding work and test restoration without reviving deleted subjects. Do not report account erasure from a session result alone.
+
+Read `store.generation()` before consuming a proof. Create the permit first and require the primary insert to atomically compare the captured generation with the current one. A late permit has no subject and cannot grant access alone. Sweep orphaned permits at expiry. A store-wide generation avoids keeping deleted subject IDs. Concurrent sign-ins for other subjects may need a fresh proof. Existing sessions for other subjects continue working.
+
+The project drain listing returned no entries on December 20, 2026. The team metadata did not establish the active [runtime log retention](https://vercel.com/docs/observability/runtime-logs) or trace settings. Verify them before processing real records. Local erasure cannot delete hosting logs.
 
 ## Emergency shutdown
 
