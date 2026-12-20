@@ -659,3 +659,21 @@ body[data-season='Homecoming'] .packet {
 .edit-fields [aria-invalid='true'] {
   border-color: var(--accent);
 }
+
+.edit-fields label.online {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 15px;
+  margin-top: 14px;
+}
+.online input {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--accent);
+  margin: 0;
+}
+.manage {
+  display: block;
+  margin: 8px auto;
+}

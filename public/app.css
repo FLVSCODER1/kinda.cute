@@ -1066,3 +1066,40 @@ dialog::backdrop {
   border-radius: 15px;
   margin-top: 6px;
 }
+
+footer {
+  flex-wrap: wrap;
+}
+.data-option {
+  display: block;
+  width: 100%;
+  padding: 16px 0;
+  text-align: left;
+  font-weight: 700;
+  color: var(--accent);
+  border-bottom: 1px solid var(--line);
+}
+.data-option + small {
+  margin-top: 16px;
+}
+@media (max-width: 420px) {
+  footer {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    text-align: center;
+    gap: 0 8px;
+    font-size: 13px;
+  }
+  footer button,
+  footer a {
+    min-height: 44px;
+  }
+}
+body:has(.undo:not(:empty)) footer {
+  margin-bottom: calc(90px + 22svh);
+}
+@media (max-width: 740px) {
+  body:has(.undo:not(:empty)) footer {
+    margin-bottom: calc(18px + 22svh);
+  }
+}

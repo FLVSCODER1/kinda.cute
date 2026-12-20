@@ -21,6 +21,7 @@ export function blankProfile() {
     current: 0,
     offset: 0,
     tags: [],
+    online: false,
     loading: false,
   }
 }
@@ -33,16 +34,46 @@ function chip(text, className, action) {
   return element
 }
 
-async function lookup(tag) {
+function cancelLookup(tag) {
+  tag.request?.abort()
+  tag.request = null
+  tag.status = 'local'
+  tag.matches = []
+}
+
+export function clearPhotos(person) {
+  person.batch?.abort()
+  person.batch = null
+  person.loading = false
+  person.current = 0
+  person.photos = []
+  person.approved = []
+  person.checkedCover = null
+}
+
+export function clearProfile(person) {
+  clearPhotos(person)
+  for (const tag of person.tags) cancelLookup(tag)
+  for (const field of Object.keys(person)) delete person[field]
+  Object.assign(person, blankProfile())
+}
+
+export async function lookup(tag) {
+  cancelLookup(tag)
+  const request = new AbortController()
+  tag.request = request
+  const timeout = setTimeout(() => request.abort(), 8000)
   tag.status = 'loading'
   try {
     const result = await fetch('/api/interest-matches', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(tag.label),
-      credentials: 'same-origin',
+      credentials: 'omit',
+      cache: 'no-store',
+      redirect: 'error',
       referrerPolicy: 'no-referrer',
-      signal: AbortSignal.timeout(8000),
+      signal: request.signal,
     })
     if (!result.ok) throw Error()
     const matches = await result.json()
@@ -51,10 +82,14 @@ async function lookup(tag) {
       !matches.every((pair) => Array.isArray(pair) && pair.length === 2 && pair.every(Number.isInteger))
     )
       throw Error()
+    if (request.signal.aborted) throw Error()
     tag.matches = matches
     tag.status = 'ready'
   } catch {
-    tag.status = 'offline'
+    if (tag.request === request) tag.status = 'offline'
+  } finally {
+    clearTimeout(timeout)
+    if (tag.request === request) tag.request = null
   }
 }
 
@@ -68,14 +103,17 @@ export function connections(tags, person, interests) {
   })
 }
 
-async function localPhoto(file) {
+async function localPhoto(file, signal) {
   if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 10 * 1024 * 1024)
     throw Error()
   const img = new Image()
   const url = URL.createObjectURL(file)
+  const stop = () => img.removeAttribute('src')
+  signal.addEventListener('abort', stop, { once: true })
   try {
     img.src = url
     await img.decode()
+    signal.throwIfAborted()
     if (!img.naturalWidth || !img.naturalHeight || img.naturalWidth * img.naturalHeight > 40000000)
       throw Error()
     const scale = Math.min(1, 1080 / Math.max(img.naturalWidth, img.naturalHeight))
@@ -85,6 +123,7 @@ async function localPhoto(file) {
     canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height)
     return canvas.toDataURL('image/jpeg', 0.86)
   } finally {
+    signal.removeEventListener('abort', stop)
     URL.revokeObjectURL(url)
   }
 }
@@ -107,6 +146,7 @@ export function mountEditor(root, person) {
         </div>
         <div class="colors" aria-label="Card color"></div>
         <p class="private-note">Demo only. Your name, photos and bio stay in this tab. Refresh to clear your profile.</p>
+        <button class="link-btn manage" data-action="privacy">Manage my data</button>
       </aside>
       <div class="edit-fields">
         <div class="field-heading"><h3>Photos</h3><small class="photo-count"></small></div>
@@ -121,7 +161,8 @@ export function mountEditor(root, person) {
           <input id="interest" maxlength="36" autocomplete="off" placeholder="Add your own, like bass" aria-describedby="interest-help"/>
           <button class="insert" aria-label="Add interest">${plus} Add</button>
         </div>
-        <p id="interest-help">Only the interests you add go to the server to find similar hobbies. Your words stay on your card.</p>
+        <label class="online"><input type="checkbox" aria-describedby="interest-help">Find similar interests online</label>
+        <p id="interest-help">Exact matches stay on this device. Turn this on to send existing and new interest labels to kinda. for this visit. Turning it off stops further requests and clears related results.</p>
         <div class="tag-list"></div>
         <div class="lookup-state" role="status"></div>
         <div class="field-heading suggested"><h4>Suggested interests</h4><button class="more">Show more</button></div>
@@ -247,18 +288,22 @@ export function mountEditor(root, person) {
     const files = Array.from(picker.files)
     picker.value = ''
     if (person.loading || !files.length) return
+    const batch = new AbortController()
+    person.batch = batch
     person.loading = true
     photos()
     let skipped = 0,
       duplicates = 0
     try {
       for (const file of files) {
+        if (batch.signal.aborted) break
         if (person.photos.length >= limit) {
           skipped++
           continue
         }
         try {
-          const photo = await localPhoto(file)
+          const photo = await localPhoto(file, batch.signal)
+          if (batch.signal.aborted) break
           if (person.photos.includes(photo)) duplicates++
           else person.photos.push(photo)
         } catch {
@@ -266,9 +311,12 @@ export function mountEditor(root, person) {
         }
       }
     } finally {
-      person.loading = false
-      person.refreshPhotos?.()
-      if (skipped || duplicates) person.photoError?.(skipped, duplicates)
+      if (person.batch === batch) {
+        person.batch = null
+        person.loading = false
+        person.refreshPhotos?.()
+        if (skipped || duplicates) person.photoError?.(skipped, duplicates)
+      }
     }
   }
   person.refreshPhotos = () => {
@@ -283,7 +331,16 @@ export function mountEditor(root, person) {
   }
 
   const status = find('.lookup-state')
+  const online = find('.online input')
+  online.checked = person.online
+  online.onchange = () => {
+    person.online = online.checked
+    if (person.online) person.tags.forEach(retry)
+    else person.tags.forEach(cancelLookup)
+    tags()
+  }
   function retry(tag) {
+    if (!person.online || !person.tags.includes(tag)) return
     const pending = lookup(tag)
     tags()
     pending.then(() => person.refreshTags?.())
@@ -308,7 +365,8 @@ export function mountEditor(root, person) {
       input.value = ''
       input.focus()
     }
-    retry(tag)
+    if (person.online) retry(tag)
+    else tags()
   }
   function tags() {
     words()
@@ -316,6 +374,7 @@ export function mountEditor(root, person) {
     find('.tag-list').replaceChildren(
       ...person.tags.map((t, i) => {
         const btn = chip(t.label + ' ×', 'chosen', () => {
+          cancelLookup(t)
           person.tags.splice(i, 1)
           tags()
         })
@@ -325,7 +384,8 @@ export function mountEditor(root, person) {
     )
     status.replaceChildren()
     const failed = person.tags.filter((t) => t.status === 'offline')
-    if (failed.length)
+    if (!person.online && person.tags.length) status.textContent = 'Exact matches only · On this device'
+    else if (failed.length)
       status.append(
         'Some interests only match exact words. ',
         chip('Retry', 'link-btn', () => failed.forEach(retry)),
