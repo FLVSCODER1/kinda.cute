@@ -16,6 +16,7 @@ export function createEnrollmentProvider({ accounts, ages, roster }) {
             item.verifiedAt >= item.validUntil) return null
       }
       if (enrollment.role !== 'student' || !Number.isSafeInteger(enrollment.semesterEndsAt)) return null
+      const quarterlyRecheckAt = Math.max(...evidence.map(item => item.verifiedAt)) + 90 * 24 * 60 * 60 * 1000
 
       // The session policy checks the intersection against its trusted clock
       // after all lookups finish. Changes to any source invalidate old sessions.
@@ -24,11 +25,16 @@ export function createEnrollmentProvider({ accounts, ages, roster }) {
         revision: JSON.stringify(evidence.map(item => item.revision)),
         record: {
           verifiedAt: Math.max(...evidence.map(item => item.verifiedAt)),
-          recheckAt: Math.min(enrollment.semesterEndsAt, ...evidence.map(item => item.validUntil)),
+          recheckAt: Math.min(
+            quarterlyRecheckAt,
+            enrollment.semesterEndsAt,
+            ...evidence.map(item => item.validUntil),
+          ),
           graduationAt: enrollment.graduationAt,
           suspended: account.suspended,
           reviewRequired: account.reviewRequired,
           emailVerified: account.emailVerified,
+          emailDomain: account.emailDomain,
           ageYears: age.ageYears,
           ageVerified: age.ageVerified,
           campus: enrollment.primaryCampus,

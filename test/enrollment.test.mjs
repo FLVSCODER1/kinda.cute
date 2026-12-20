@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import { enrollmentStatus } from '../src/enrollment.mjs'
 
 const record = {
-  campus: 'allen-high', ageYears: 16, emailVerified: true, ageVerified: true,
+  campus: 'allen-high', ageYears: 16, emailVerified: true,
+  emailDomain: 'student.allenisd.org', ageVerified: true,
   currentStudent: true, suspended: false, reviewRequired: false,
   verifiedAt: 100, recheckAt: 200, graduationAt: 300
 }
@@ -15,6 +16,8 @@ test('a verified active student can advance only to profile review', () => {
 })
 test('rejects district email alone and incomplete records', () => {
   assert.equal(enrollmentStatus({ emailVerified: true }, 150), 'hold')
+  assert.equal(status({ emailDomain: 'allenisd.org' }), 'unverified')
+  assert.equal(status({ emailDomain: 'student.allenisd.org.evil.example' }), 'unverified')
   for (const key of Object.keys(record)) assert.notEqual(status({ [key]: undefined }), 'review', key)
   assert.equal(status({ ageVerified: 'true' }), 'unverified')
   assert.equal(status({ currentStudent: false }), 'unverified')

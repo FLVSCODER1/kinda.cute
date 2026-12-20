@@ -12,7 +12,7 @@ the short handoff with each PR. Do not put student details or credentials in thi
 - [x] Exercise six fictional enrollment scenarios, recheck and graduation in a browser. No account creation.
 - [x] Define the server identity and data model. Isolate test data from production. Add a test provider, session expiry, revocation and permission tests. Document the smallest required configuration.
 - [x] Compare [provider coverage and school account restrictions](PROVIDERS.md). Integrate separate synthetic sources for identity, age and current primary campus into the session checks.
-- [ ] Confirm permitted use and test an authorized provider for ages 14–18, current campus, semester renewal, graduation and revocation. District email alone is insufficient.
+- [ ] Confirm permitted use and test an authorized provider for ages 14–18, current campus, semester renewal, graduation and revocation. Require exact verified `student.allenisd.org` accounts and separate age/campus evidence. District email alone is insufficient.
 - [x] Require an explicit session store and test revocation during an in-flight lookup, expiry and loss of eligibility across independent SQLite connections with synthetic data.
 - [x] Exercise partial and total storage outages, timeouts, logout retry and restart in separate local Node processes with synthetic data. See [session recovery](SESSIONS.md).
 - [x] Test emergency pause, restart, resume, in-flight denial and explicit expiry cleanup using synthetic records only.
@@ -32,7 +32,7 @@ the short handoff with each PR. Do not put student details or credentials in thi
 - [x] Hide likely contact details in profile previews, warn at the field and reject flagged interests in both editor and API. Reuse the check for demo comments.
 - [x] Skip identical processed photos, including renamed copies, and require distinct photos in simulated review.
 - [ ] Add review states. Screen submissions and edits, including profile photos. Require human approval before initial visibility. Never expose contact information in profiles.
-- [ ] Enforce independent age and enrollment checks on the server. Only current Allen High students aged 14–18 qualify. Exclude other campuses, including separate freshman centers. Recheck each semester and on flags. End access on graduation or turning 19, whichever comes first.
+- [ ] Enforce independent age and enrollment checks on the server. Only current Allen High students aged 14–18 qualify. Exclude other campuses, including separate freshman centers. Recheck every 90 days, each semester and on flags. End access on graduation or turning 19, whichever comes first.
 
 - [x] Link the temporary fictional profile gallery from the demo footer. Show the same three labeled, age-free photo profiles in the first demo pack, Grid and Swipe.
 

@@ -1,7 +1,8 @@
 import { enrollmentStatus } from './enrollment.mjs'
 
 const baseline = {
-  emailVerified: true, ageVerified: true, ageYears: 16, campus: 'allen-high',
+  emailVerified: true, emailDomain: 'student.allenisd.org',
+  ageVerified: true, ageYears: 16, campus: 'allen-high',
   currentStudent: true, suspended: false, reviewRequired: false,
   verifiedAt: 0, recheckAt: 90, graduationAt: 180
 }

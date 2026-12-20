@@ -16,6 +16,8 @@ The adapter in `server/enrollment-provider.mjs` is server-only. Its dependencies
 
 - Bind each source to a single opaque internal subject through verified linking. Never link on a browser-provided ID, name or email. Each lookup must supply a stable revision, verification time and exclusive validity cutoff in epoch milliseconds.
 - The account source consumes the one-use proof and supplies mailbox, suspension and review status. The age source supplies independently verified whole years and must expire or update at birthday boundaries. Do not persist source documents.
+- The account source must supply the exact verified domain `student.allenisd.org`. Account deactivation is a revocation signal but is not treated as proof of age or current primary campus.
+- Server policy caps every session by a 90-day recheck, the provider evidence validity, the semester cutoff and the graduation cutoff. A deactivated, suspended or out-of-date account cannot issue or retain a session.
 - The roster source must confirm current student status, primary campus, next semester cutoff and individual graduation cutoff. The simulated calendar is not a substitute for real school dates.
 - The [session service](SESSIONS.md) applies eligibility to the combined record. Earliest expiry wins. Each source must change its revision permanently on revocation. A failed lookup denies access and ends the session on use.
 

@@ -16,7 +16,8 @@ function fixture(changes = {}, store = testStore()) {
   const identity = {
     subject, revision: 'v1',
     record: {
-      campus: 'allen-high', ageYears: 16, emailVerified: true, ageVerified: true,
+      campus: 'allen-high', ageYears: 16, emailVerified: true,
+      emailDomain: 'student.allenisd.org', ageVerified: true,
       currentStudent: true, suspended: false, reviewRequired: false,
       verifiedAt: start, recheckAt: start + 3_600_000, graduationAt: start + 7_200_000,
       ...changes
