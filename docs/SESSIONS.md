@@ -1,6 +1,6 @@
 # Prelaunch sessions
 
-Run `node --test test/sessions.test.mjs` on Node 24+. No environment variables, accounts, live provider or network are required. The provider fixtures live under `test/` and the SQLite fixture under `fixtures/`. Both static builds omit the fixtures and the session module. There is no sign-in endpoint.
+Run `node --test test/sessions.test.mjs` on Node 24+. No environment variables, accounts, live provider or network are required. The provider fixtures live under `test/` and the SQLite fixtures and logout worker under `fixtures/`. Both static builds omit the fixtures and the session module. There is no sign-in endpoint.
 
 ## Provider contract
 
@@ -16,8 +16,30 @@ A session keeps the token digest, subject, revision, issue time and absolute exp
 
 Only `draft:read` and `draft:write` are supported. The caller must use the stored owner of the target draft and enforce that owner in the data operation. No permissions exist for signup, discovery, messages, or moderation. A successful enrollment check still requires profile review.
 
-The service requires an explicit store. Its operations may return promises. Insert must create a new digest only and acknowledge the write with true. Reads must return the latest committed record or no record. Removal must be idempotent and confirm absence with true. Await logout and check its result. A false result means revocation was not confirmed. Reads and issuance fail closed on storage errors. An outage can prevent deletion, so a rejected request alone does not prove permanent revocation.
+## Storage contract and recovery
 
-The SQLite fixture uses isolated memory databases or separate connections to a temporary file for shared-state tests. A file on a single host cannot coordinate separate Vercel instances. No production database is configured. The last session read checks for logout during provider lookup. A future protected write must still enforce its own authorization atomically with the data change.
+Pass an explicit shared store and a separate `store.permits` adapter. The permit contains just the digest and absolute expiry. Both records must exist and agree before and after the provider lookup. Issue returns a token only after both inserts succeed and the session is still active. A missing or inconsistent half denies access and triggers cleanup.
 
-Before live use, verify durable revocation and expiry across instances, protected cookie transport, request forgery defenses and rate limits. Keep raw proofs, tokens, verification documents and identity records out of logs.
+| Operation | Session store | Permit store |
+| --- | --- | --- |
+| Insert | `insert(digest, session)` | `insert(digest, expiresAt, now, epoch)` |
+| Read | `get(digest)` returns the session | `get(digest)` returns the numeric expiry |
+| Remove | `remove(digest)` | `remove(digest)` |
+
+Use create-only writes, strongly consistent reads and idempotent deletion. Inserts and removals must acknowledge success with boolean true. Return null or undefined for an absent key. Throw on an outage. Support concurrent workers, enforce expiry on reads and purge expired records in both stores even without new traffic. A late insert after a timeout may leave an orphan until expiry. Never recreate a deleted half from the surviving record, including after backup restoration.
+
+Await `revoke(token)`. The service tries both deletions. True means at least one store confirmed absence, ending access even if the other still needs cleanup. False means neither confirmed it. A token may still work after recovery in this case. Retry revocation through a trusted caller and never report a confirmed logout on failure. Denial of a single request alone does not prove durable revocation. Calls have a five-second timeout per dependency by default. Adapters must also enforce their own deadlines and cancel outstanding network requests.
+
+## Emergency shutdown
+
+Read `store.permits.epoch()` before consuming a proof. Require a positive safe integer when open and return no value when paused. The permit insert must atomically check the same epoch is still open. Permit reads must withhold records while paused. Only the test fixture starts open. A real adapter must start closed until explicitly enabled by a trusted operator.
+
+The fixture's maintenance controls are separate from the application service. `pause()` closes issuance, increments the epoch and deletes outstanding permits in one transaction. `resume()` permits fresh checks only. Reopening cannot restore old tokens or complete an earlier generation's pending proof. `sweep(now)` removes expired records without needing a new login. There is no live scheduler or administrative endpoint.
+
+## Cloud readiness
+
+The SQLite fixtures use two temporary files on one machine. Tests exercise fresh Node processes, separate connections, partial deletion during an in-flight draft check, restart, retry, stale permit data, suspension and timeouts. Expired fixture rows are swept on insert or explicit maintenance. The fixture is excluded from deployment. No cloud database or file storage is connected.
+
+Before selecting a production backend, confirm its use is approved and isolate synthetic testing from production. The two records can use separate collections in one database, but a database-wide outage can affect both. Test separate failure domains if independent availability is required. No second paid service is assumed.
+
+Before opening an account route, repeat the recovery tests on isolated deployed workers, including interrupted writes and retry after a shared outage. Verify scheduled deletion and restoration behavior. Enforce authorization atomically with protected writes, add protected cookie transport, request forgery defenses and rate limits, and keep raw proofs, tokens, verification documents and identity records out of logs.

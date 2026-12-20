@@ -1,3 +1,5 @@
+import { spawnSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -139,6 +141,7 @@ test('storage faults deny issue and authorization, and failed logout is observab
   const { token } = await f.issue('one')
   store.get = async () => { throw Error('offline') }
   store.remove = async () => { throw Error('offline') }
+  store.permits.remove = async () => false
   store.insert = async () => false
   assert.equal(await f.allowed(token), false)
   assert.equal(await f.revoke(token), false)
@@ -192,4 +195,289 @@ test('expiry, suspension and revision changes invalidate other workers’ stale 
     assert.equal(await b.allowed(token), false)
     assert.equal(await a.allowed(token), false)
   }
+})
+
+function logoutProcess(path, outage, token) {
+  const worker = fileURLToPath(new URL('../fixtures/revoke-worker.mjs', import.meta.url))
+  const result = spawnSync(process.execPath, [worker, path, outage], {
+    input: token, encoding: 'utf8', timeout: 10_000
+  })
+  assert.equal(result.status, 0, result.stderr)
+  return result.stdout
+}
+
+function database(t) {
+  const dir = mkdtempSync(join(tmpdir(), 'session-recovery-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  return join(dir, 'sessions.sqlite')
+}
+
+test('process restart after either store fails cannot revive a confirmed logout', async t => {
+  for (const outage of ['sessions', 'permits']) {
+    const path = database(t)
+    const first = testStore(path)
+    const service = fixture({}, first)
+    const a = await service.issue('one')
+    const b = await service.issue('two')
+    first.close()
+    assert.equal(logoutProcess(path, outage, a.token), 'confirmed')
+    const reopened = testStore(path)
+    try {
+      const fresh = fixture({}, reopened)
+      assert.equal(await fresh.allowed(a.token), false)
+      assert.equal(await fresh.allowed(b.token), true)
+      assert.equal(await fresh.revoke(a.token), true)
+    } finally {
+      reopened.close()
+    }
+  }
+})
+
+test('both writes offline requires a retry and a successful retry survives restart', async t => {
+  const path = database(t)
+  const store = testStore(path)
+  const { token } = await fixture({}, store).issue('one')
+  store.close()
+  assert.equal(logoutProcess(path, 'both', token), 'unconfirmed')
+  assert.equal(logoutProcess(path, 'healthy', token), 'confirmed')
+  const reopened = testStore(path)
+  try {
+    assert.equal(await fixture({}, reopened).allowed(token), false)
+  } finally {
+    reopened.close()
+  }
+})
+
+test('failed permit insert or expiry during insert never returns a live token', async t => {
+  for (const failure of ['refused', 'lost response', 'expired']) {
+    const store = testStore()
+    t.after(() => store.close())
+    const f = fixture({}, store)
+    const insert = store.permits.insert
+    let digest
+    store.permits.insert = (...args) => {
+      digest = args[0]
+      if (failure === 'refused') return false
+      insert(...args)
+      if (failure === 'lost response') throw Error('no acknowledgement')
+      f.advance(900_000)
+      return true
+    }
+    assert.equal(await f.issue('one'), null)
+    assert.match(digest, /^[0-9a-f]{64}$/)
+    assert.equal(store.get(digest), undefined)
+    assert.equal(store.permits.get(digest), undefined)
+  }
+})
+
+test('permit unavailable, stale or malformed at either read denies a draft', async t => {
+  for (const read of [1, 2]) {
+    for (const bad of [undefined, true, start + 1, String(start + 900_000)]) {
+      const store = testStore()
+      t.after(() => store.close())
+      const f = fixture({}, store)
+      const { token } = await f.issue('one')
+      const original = store.permits.get
+      let count = 0
+      store.permits.get = key => ++count === read ? bad : original(key)
+      assert.equal(await f.allowed(token), false)
+      assert.equal(count, read)
+      store.permits.get = original
+      assert.equal(await f.allowed(token), false)
+    }
+  }
+})
+
+test('a suspended subject stays revoked after a failed primary delete and a worker restart', async t => {
+  const path = database(t)
+  const store = testStore(path)
+  const f = fixture({}, store)
+  const { token } = await f.issue('one')
+  store.remove = async () => false
+  f.identity.record.suspended = true
+  assert.equal(await f.allowed(token), false)
+  store.close()
+  const reopened = testStore(path)
+  try {
+    assert.equal(await fixture({}, reopened).allowed(token), false)
+  } finally {
+    reopened.close()
+  }
+})
+
+test('stalled dependencies deny access and never count as deletion acknowledgements', { timeout: 3000 }, async t => {
+  const store = testStore()
+  t.after(() => store.close())
+  const f = fixture({}, store)
+  const service = createSessionService(f.provider, () => start, store, { timeoutMs: 25 })
+  const { token } = await service.issue('one')
+  const stuck = () => new Promise(() => {})
+  const original = store.permits.remove
+  const removeSession = store.remove
+  store.remove = stuck
+  store.permits.remove = stuck
+  assert.equal(await service.revoke(token), false)
+  store.permits.remove = original
+  const lookup = f.provider.lookup
+  f.provider.lookup = stuck
+  assert.equal(await service.authorize(token, 'draft:read', subject), false)
+  f.provider.lookup = lookup
+  store.remove = removeSession
+  assert.equal(await f.allowed(token), false)
+  store.insert = stuck
+  assert.equal(await service.issue('two'), null)
+})
+
+test('missing or aliased permits and invalid timeouts cannot start a service', t => {
+  const store = testStore()
+  t.after(() => store.close())
+  assert.throws(() => createSessionService({}, Date.now, { ...store, permits: null }), /store required/)
+  store.permits = store
+  assert.throws(() => createSessionService({}, Date.now, store), /Separate permit/)
+  assert.throws(() => createSessionService({}, Date.now, store, { timeoutMs: 0 }), RangeError)
+})
+
+test('a missing primary record cannot restore access after recovery', async t => {
+  const store = testStore()
+  t.after(() => store.close())
+  const f = fixture({}, store)
+  const { token } = await f.issue('one')
+  const original = store.get
+  store.get = () => undefined
+  assert.equal(await f.allowed(token), false)
+  store.get = original
+  assert.equal(await f.allowed(token), false)
+})
+
+test('a partial logout interrupts a draft write that is waiting for evidence', async t => {
+  for (const outage of ['sessions', 'permits']) {
+    const path = database(t)
+    const store = testStore(path)
+    try {
+      const f = fixture({}, store)
+      const { token } = await f.issue('one')
+      const entered = Promise.withResolvers()
+      const resume = Promise.withResolvers()
+      f.provider.lookup = () => {
+        entered.resolve()
+        return resume.promise
+      }
+      const pending = f.authorize(token, 'draft:write', subject)
+      await entered.promise
+      assert.equal(logoutProcess(path, outage, token), 'confirmed')
+      resume.resolve(f.identity)
+      assert.equal(await pending, false)
+    } finally {
+      store.close()
+    }
+  }
+})
+
+test('unknown tokens create no records and expired permits are purged with sessions', async t => {
+  const store = testStore()
+  t.after(() => store.close())
+  const f = fixture({}, store)
+  const keys = []
+  const insert = store.permits.insert
+  store.permits.insert = (...args) => {
+    assert.equal(args.length, 4)
+    assert.match(args[0], /^[a-f0-9]{64}$/)
+    assert.equal(args[1] - args[2], 900_000)
+    keys.push(args[0])
+    return insert(...args)
+  }
+  assert.equal(await f.revoke('x'.repeat(43)), true)
+  assert.equal(keys.length, 0)
+  await f.issue('one')
+  assert.equal(store.permits.get(keys[0]), start + 900_000)
+  f.advance(900_000)
+  await f.issue('two')
+  assert.equal(keys.length, 2)
+  assert.equal(store.get(keys[0]), undefined)
+  assert.equal(store.permits.get(keys[0]), undefined)
+  assert.equal(store.permits.get(keys[1]), start + 1_800_000)
+})
+
+test('emergency pause persists through restart and resume never restores old tokens', async t => {
+  const path = database(t)
+  const first = testStore(path)
+  const f = fixture({}, first)
+  const { token } = await f.issue('one')
+  const admin = testStore(path)
+  admin.pause()
+  admin.close()
+  first.close()
+  const reopened = testStore(path)
+  try {
+    const worker = fixture({}, reopened)
+    assert.equal(await worker.issue('one'), null)
+    reopened.resume()
+    assert.equal(await worker.allowed(token), false)
+    const fresh = await worker.issue('one')
+    assert.equal(await worker.allowed(fresh.token), true)
+  } finally {
+    reopened.close()
+  }
+})
+
+test('pause and resume during provider lookup invalidate pending issuance and authorization', async t => {
+  const path = database(t)
+  const store = testStore(path)
+  const admin = testStore(path)
+  try {
+    const f = fixture({}, store)
+    const { token } = await f.issue('one')
+    const entered = Promise.withResolvers()
+    const resume = Promise.withResolvers()
+    let waiting = 0
+    f.provider.lookup = async () => {
+      if (++waiting === 2) entered.resolve()
+      await resume.promise
+      return f.identity
+    }
+    const issue = f.issue('two')
+    const read = f.allowed(token)
+    await entered.promise
+    admin.pause()
+    admin.resume()
+    resume.resolve()
+    assert.equal(await issue, null)
+    assert.equal(await read, false)
+  } finally {
+    admin.close()
+    store.close()
+  }
+})
+
+test('missing or invalid emergency control denies issue before consuming a proof', async t => {
+  const store = testStore()
+  t.after(() => store.close())
+  const f = fixture({}, store)
+  const healthy = store.permits.epoch
+  for (const value of [undefined, 0, true, '1', -1, NaN]) {
+    store.permits.epoch = () => value
+    assert.equal(await f.issue('one'), null)
+  }
+  store.permits.epoch = healthy
+  assert.ok(await f.issue('one'))
+})
+
+test('explicit cleanup removes both expired records without another login', async t => {
+  const store = testStore()
+  t.after(() => store.close())
+  const f = fixture({}, store)
+  const insert = store.insert
+  const keys = []
+  store.insert = (key, record) => {
+    keys.push(key)
+    return insert(key, record)
+  }
+  const first = await f.issue('one')
+  f.advance(1000)
+  const second = await f.issue('two')
+  store.sweep(first.expiresAt)
+  assert.equal(store.get(keys[0]), undefined)
+  assert.equal(store.permits.get(keys[0]), undefined)
+  assert.equal(store.get(keys[1]).expiresAt, second.expiresAt)
+  assert.equal(store.permits.get(keys[1]), second.expiresAt)
 })

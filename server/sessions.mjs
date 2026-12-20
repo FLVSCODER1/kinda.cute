@@ -22,23 +22,92 @@ function active(session, now) {
     validText(session.subject) && validText(session.revision)
 }
 
+// A positive permit must exist independently of the session. Never create
+// records for unknown tokens during logout, including during an outage.
+async function removeConfirmed(storage, key, run) {
+  try {
+    return await run(() => storage.remove(key)) === true
+  } catch {
+    return false
+  }
+}
+
 // Storage is mandatory. A private fallback would miss logout on another worker.
-export function createSessionService(provider, clock = Date.now, store) {
-  if (!['insert', 'get', 'remove'].every(method => typeof store?.[method] === 'function')) {
-    throw new TypeError('Session store required')
+export function createSessionService(provider, clock = Date.now, store, { timeoutMs = 5000 } = {}) {
+  if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 60_000) {
+    throw new RangeError('Invalid session operation timeout')
+  }
+
+  // Bound each dependency call, including cleanup. A timeout is never an
+  // acknowledgement. Adapters must also cancel their own network I/O.
+  async function run(operation) {
+    let timer
+    try {
+      return await Promise.race([
+        Promise.resolve().then(operation),
+        new Promise((_, reject) => {
+          timer = setTimeout(() => reject(new Error('Session operation timed out')), timeoutMs)
+        })
+      ])
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+
+  for (const storage of [store, store?.permits]) {
+    if (!['insert', 'get', 'remove'].every(method => typeof storage?.[method] === 'function')) {
+      throw new TypeError('Session and permit store required')
+    }
+  }
+  if (store.permits === store) throw new TypeError('Separate permit store required')
+  if (typeof store.permits.epoch !== 'function') throw new TypeError('Permit epoch required')
+
+  async function invalidate(key) {
+    // Try both even on synchronous errors. Either confirmed deletion breaks
+    // the pair. A second attempt is safe if a write lost its acknowledgement.
+    const results = await Promise.all([
+      removeConfirmed(store, key, run), removeConfirmed(store.permits, key, run)
+    ])
+    return results.some(Boolean)
+  }
+
+  async function readSession(key) {
+    const [session, expiry] = await run(() => Promise.all([store.get(key), store.permits.get(key)]))
+    if (session == null && expiry == null) return null
+    // If one half vanished or changed, revoke both before recovery can
+    // restore the pair. Unknown tokens never cause new writes.
+    if (!session || !Number.isSafeInteger(expiry) || session.expiresAt !== expiry) {
+      throw new Error('Inconsistent session records')
+    }
+    return session
   }
 
   async function issue(proof) {
     if (!validText(proof)) return null
     try {
-      const identity = await readIdentity(provider, await provider.consume(proof))
+      // A pause must invalidate even proofs already in flight when it began.
+      const generation = await run(() => store.permits.epoch())
+      if (!Number.isSafeInteger(generation) || generation < 1) return null
+      const claimed = await run(() => provider.consume(proof))
+      const identity = await run(() => readIdentity(provider, claimed))
       const now = clock()
       if (enrollmentStatus(identity?.record, now) !== 'review') return null
       const { subject, revision, record } = identity
       const expiresAt = Math.min(now + lifetime, record.recheckAt, record.graduationAt)
       const token = randomBytes(32).toString('base64url')
       const session = { subject, revision, issuedAt: now, expiresAt }
-      if (!active(session, now) || await store.insert(digest(token), session) !== true) return null
+      const key = digest(token)
+      if (!active(session, now)) return null
+      if (await run(() => store.insert(key, session)) !== true) return null
+      try {
+        if (await run(() => store.permits.insert(key, expiresAt, now, generation)) !== true || !active(session, clock())) {
+          await invalidate(key)
+          return null
+        }
+      } catch {
+        await invalidate(key)
+        return null
+      }
       return { token, expiresAt }
     } catch {
       return null
@@ -50,12 +119,12 @@ export function createSessionService(provider, clock = Date.now, store) {
     if (action !== 'draft:read' && action !== 'draft:write') return false
     const key = digest(token)
     try {
-      const session = await store.get(key)
+      const session = await readSession(key)
       if (!session || session.subject !== owner) return false
       if (active(session, clock())) {
-        const identity = await readIdentity(provider, owner)
+        const identity = await run(() => readIdentity(provider, owner))
         // Read again after provider I/O. Separate connections return distinct objects.
-        const current = await store.get(key)
+        const current = await readSession(key)
         const now = clock()
         if (current && active(current, now) && current.subject === owner &&
             current.revision === session.revision && current.issuedAt === session.issuedAt &&
@@ -65,17 +134,13 @@ export function createSessionService(provider, clock = Date.now, store) {
     } catch {
       // A failed evidence or storage read must never grant access.
     }
-    await revoke(token)
+    await invalidate(key)
     return false
   }
 
   async function revoke(token) {
     if (!validToken(token)) return false
-    try {
-      return await store.remove(digest(token)) === true
-    } catch {
-      return false
-    }
+    return invalidate(digest(token))
   }
 
   return { issue, authorize, revoke }
