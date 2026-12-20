@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#fff7f1" />
+    <meta name="description" content="kinda. is preparing a safer way to meet." />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <title>kinda. · Coming soon</title>
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" sizes="192x192" href="/app-icon-192.png" />
+    <link rel="icon" href="/app-icon.svg" />
+    <link rel="stylesheet" href="/app.css" />
+  </head>
+  <body>
+    <header class="appbar">
+      <a class="brand" href="/" aria-label="kinda. home">kinda<span>.</span></a>
+      <button class="install" id="install" type="button" hidden>Install app</button>
+    </header>
+    <main>
+      <section class="welcome" aria-labelledby="welcome-title">
+        <img class="app-mark" src="/app-icon-192.png" alt="" width="96" height="96" />
+        <p class="eyebrow">A private pilot in preparation</p>
+        <h1 id="welcome-title">A little closer.<br /><span>A lot more thoughtful.</span></h1>
+        <p class="description">
+          kinda. is being prepared for the Allen High community. Accounts are not open while
+          school authorization, age verification, and safety support are being established.
+        </p>
+        <button class="closed" type="button" disabled aria-disabled="true">Sign-up is closed</button>
+        <p class="footnote">No accounts, profiles, or student information are being accepted.</p>
+      </section>
+    </main>
+    <footer>
+      <span>kinda. · Allen High pilot</span>
+      <span>Safety comes before sign-up.</span>
+    </footer>
+    <p id="notice" role="status" aria-live="polite"></p>
+    <script type="module" src="/app.mjs"></script>
+  </body>
+</html>

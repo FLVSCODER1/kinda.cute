@@ -2,6 +2,8 @@
 
 Status: **not approved for public launch**
 
+Production currently serves an installable, closed app shell. The fictional Daily Seven and enrollment lab are included only in protected preview builds. The shell has no account, profile, match, or messaging services.
+
 ## Implemented and tested
 
 - Exact account-domain gate: `student.allenisd.org`
@@ -13,20 +15,22 @@ Status: **not approved for public launch**
 - Private notification categories, mute, global privacy and quiet hours
 - Session revocation, expiry, isolation, erasure and emergency pause fixtures
 - Contact-detail filtering and public-build separation
+- Installable PWA manifest, platform icons, mobile safe-area layout, and static-only offline shell
 
-The full local suite passed 80 tests on December 20, 2026.
+The full local suite passed 81 tests on December 20, 2026.
 
 ## Required before live enrollment
 
-1. Obtain written Allen ISD and district approval for the account, age and roster sources.
-2. Add a production Persona adapter that receives only verified vendor evidence.
-3. Add an authoritative account adapter for the exact `student.allenisd.org` domain and revocation.
-4. Add an authoritative roster adapter for primary campus, active student status, semester and graduation.
-5. Use durable shared storage on isolated deployed workers and rerun outage, race and deletion tests.
-6. Build real profile review, moderation, chat, reporting, blocking and account-deletion routes.
-7. Complete trained-reviewer staffing, incident response, privacy, retention, appeal and Texas legal review.
-8. Exercise fictional end-to-end accounts on protected staging with accessibility and time-shift coverage.
-9. Approve rollback and emergency-disable procedures with named operational owners.
+1. Confirm applicable school-account policies and any permission required for this use.
+2. Verify Persona's permitted-use terms and coverage for the specific 14–18 age range and required rechecks.
+3. Add a production Persona adapter that receives only verified vendor evidence.
+4. Add an authoritative account adapter for the exact `student.allenisd.org` domain and revocation.
+5. Establish current primary Allen High enrollment independently; a district email domain alone cannot establish campus.
+6. Use durable shared storage on isolated deployed workers and rerun outage, race and deletion tests.
+7. Build real profile review, moderation, chat, reporting, blocking and account-deletion routes.
+8. Complete trained-reviewer staffing, incident response, privacy, retention, appeal and Texas legal review.
+9. Exercise fictional end-to-end accounts on protected staging with accessibility and time-shift coverage.
+10. Approve rollback and emergency-disable procedures with named operational owners.
 
 ## Launch gate
 

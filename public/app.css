@@ -112,6 +112,18 @@ header {
   border-radius: 6px;
   padding: 3px 7px;
 }
+.install {
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 8px 13px;
+  color: var(--accent);
+  background: var(--paper);
+  font-size: 13px;
+  font-weight: 750;
+}
+.install[hidden] {
+  display: none;
+}
 nav {
   position: absolute;
   left: 50%;
@@ -667,11 +679,19 @@ dialog::backdrop {
 }
 @media (max-width: 740px) {
   body {
-    padding-bottom: calc(72px + env(safe-area-inset-bottom));
+    min-height: 100dvh;
+    padding-bottom: 0;
     overflow-x: hidden;
   }
   header {
-    height: 68px;
+    position: sticky;
+    z-index: 6;
+    top: 0;
+    width: 100%;
+    height: calc(58px + env(safe-area-inset-top));
+    margin: 0;
+    padding: env(safe-area-inset-top) 16px 0;
+    background: var(--bg);
   }
   nav {
     position: fixed;
@@ -681,15 +701,18 @@ dialog::backdrop {
     justify-content: space-evenly;
     background: var(--paper);
     border-top: 1px solid var(--line);
-    padding: 7px 0 calc(7px + env(safe-area-inset-bottom));
+    padding: 7px 14px calc(7px + env(safe-area-inset-bottom));
+    box-shadow: 0 -8px 24px #3419260c;
   }
   .tab {
     flex-direction: column;
     gap: 3px;
-    min-width: 78px;
+    flex: 1;
+    min-width: 0;
+    min-height: 52px;
     border-radius: 15px;
     font-size: 12px;
-    padding: 7px 15px;
+    padding: 7px 10px;
   }
   .circle {
     width: 37px;
@@ -701,48 +724,60 @@ dialog::backdrop {
     gap: 6px;
   }
   main {
-    padding: 22px 0;
+    width: min(100%, 560px);
+    padding: 16px 18px calc(86px + env(safe-area-inset-bottom));
+    justify-content: flex-start;
   }
   .hero {
     display: flex;
     flex-direction: column;
-    text-align: center;
+    align-items: stretch;
+    gap: 8px;
+    text-align: left;
   }
-  .intro,
-  .cta {
-    align-self: center;
-    justify-items: center;
+  .intro {
+    align-self: stretch;
   }
   .eyebrow {
-    justify-content: center;
+    justify-content: flex-start;
     font-size: 10px;
   }
   .hero h1 {
-    font-size: clamp(34px, 10.2vw, 54px);
-    margin: 9px 0;
-  }
-  .hero h1 br {
-    display: none;
+    font-size: clamp(34px, 9.5vw, 48px);
+    line-height: 1;
+    margin: 8px 0;
   }
   .hero p {
-    font-size: 16px;
+    font-size: 14px;
   }
   .scene {
-    width: min(92%, 43svh, 400px);
-    margin: 10px auto;
+    width: min(82%, 38svh, 360px);
+    margin: 4px auto;
   }
   .cta {
-    margin-top: 0;
-    gap: 17px;
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 2px;
+    gap: 12px;
   }
   .cta .btn {
-    min-height: 50px;
-    font-size: 16px;
-    width: 210px;
+    flex: 1;
+    min-height: 54px;
+    font-size: 15px;
+    width: auto;
+    padding: 12px 16px;
+  }
+  .hint {
+    font-size: 12px;
+    text-align: right;
   }
   footer {
-    font-size: 11px;
-    padding: 9px 0;
+    display: none;
+  }
+  #notice {
+    bottom: calc(82px + env(safe-area-inset-bottom));
   }
   .cards {
     gap: 10px;
@@ -776,6 +811,10 @@ dialog::backdrop {
   }
   header {
     gap: 6px;
+  }
+  .install {
+    font-size: 12px;
+    padding: 7px 9px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

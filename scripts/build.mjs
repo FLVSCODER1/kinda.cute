@@ -21,32 +21,74 @@ async function buildSamples(destination) {
   )
 }
 
-// Copy a fixed list. No preview assets, scripts or test records in production.
+const demoFiles = [
+  'public/index.html',
+  'public/app.css',
+  'public/app.mjs',
+  'public/customize.mjs',
+  'public/deck.mjs',
+  'public/art.mjs',
+  'public/editor.mjs',
+  'public/editor.css',
+  'public/interests.mjs',
+  'public/pack.mjs',
+  'public/preferences.mjs',
+  'public/safety.mjs',
+  'public/samples.html',
+]
+const appFiles = [
+  'public/closed.html',
+  'public/closed.css',
+  'public/closed.mjs',
+]
+const pwaFiles = [
+  'public/manifest.webmanifest',
+  'public/app-icon.svg',
+  'public/app-icon-192.png',
+  'public/app-icon-512.png',
+  'public/service-worker.js',
+]
+
+// Public production serves the closed app shell. Only protected previews include the synthetic demo.
 export async function build(destination, environment) {
-  const files = [
-    'public/index.html',
-    'public/app.css',
-    'public/app.mjs',
-    'public/customize.mjs',
-    'public/deck.mjs',
-    'public/art.mjs',
-    'public/editor.mjs',
-    'public/editor.css',
-    'public/interests.mjs',
-    'public/pack.mjs',
-    'public/preferences.mjs',
-    'public/safety.mjs',
-    'public/samples.html',
-  ]
-  if (environment === 'preview') files.push('preview/index.html', 'preview/lab.mjs', 'src/enrollment.mjs')
+  const preview = environment === 'preview'
+  const files = preview
+    ? [...demoFiles, ...pwaFiles, 'preview/index.html', 'preview/lab.mjs', 'src/enrollment.mjs']
+    : [...appFiles, ...pwaFiles]
   await rm(destination, { recursive: true, force: true })
   await mkdir(destination, { recursive: true })
   for (const file of files) {
-    const name = file === 'preview/index.html' ? 'lab.html' : file.split('/').at(-1)
+    const name =
+      ({
+        'public/closed.html': 'index.html',
+        'public/closed.css': 'app.css',
+        'public/closed.mjs': 'app.mjs',
+        'preview/index.html': 'lab.html',
+      })[file] || file.split('/').at(-1)
     await copyFile(resolve(root, file), resolve(destination, name))
   }
-  await buildSamples(destination)
-  console.log('Built', environment === 'preview' ? 'synthetic preview' : 'public demo')
+  if (preview) await buildSamples(destination)
+  const worker = await readFile(resolve(destination, 'service-worker.js'), 'utf8')
+  const previewAssets = preview
+    ? [
+        '/editor.css',
+        '/customize.mjs',
+        '/deck.mjs',
+        '/art.mjs',
+        '/editor.mjs',
+        '/interests.mjs',
+        '/pack.mjs',
+        '/preferences.mjs',
+        '/safety.mjs',
+        '/samples.html',
+        '/samples.mjs',
+      ]
+    : []
+  await writeFile(
+    resolve(destination, 'service-worker.js'),
+    worker.replace('const PREVIEW_ASSETS = []', 'const PREVIEW_ASSETS = ' + JSON.stringify(previewAssets)),
+  )
+  console.log('Built', preview ? 'synthetic protected preview' : 'closed mobile app shell')
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
