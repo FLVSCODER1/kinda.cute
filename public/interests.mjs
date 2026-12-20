@@ -1,3 +1,5 @@
+import { hasContact } from './safety.mjs'
+
 export const suggestions = [
   'Photography',
   'Music',
@@ -38,7 +40,8 @@ export function clean(value) {
   if (
     term.length > 36 ||
     !/[\p{L}\p{N}]/u.test(term) ||
-    /@|https?:|www\.|\d{6}/iu.test(term) ||
+    hasContact(term) ||
+    /\d{6}/u.test(term) ||
     /[<>\p{Cc}\p{Cf}]/u.test(term)
   )
     return ''

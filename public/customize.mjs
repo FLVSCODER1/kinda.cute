@@ -1,3 +1,5 @@
+import { cardText, guardField, hasContact } from './safety.mjs'
+
 const prompts = [
   'We’d get along if…',
   'I could talk for hours about…',
@@ -37,6 +39,9 @@ export function draft() {
 }
 export function review(p) {
   if (p.photos.length < 2 || p.photos.length > 6) return 'Add 2–6 photos with a clear solo cover.'
+  if (new Set(p.photos).size !== p.photos.length) return 'Choose different photos for each slot.'
+  if ([p.name, p.bio, p.explanation, ...p.answers].some((text) => text && hasContact(text)))
+    return 'Remove contact details or links from flagged fields.'
   if (!p.answers.some((a) => a.trim())) return 'Answer at least one prompt.'
   if (p.photos[0] !== p.checkedCover) return 'Cover change needs a new selfie check.'
   if (p.photos.some((photo, i) => p.approved[i] !== photo) || p.photos.length !== p.approved.length)
@@ -146,6 +151,7 @@ export function customize(view, p, repaint) {
         render()
       }
       row.append(input)
+      guardField(input, 'answer-warning-' + i)
       if (p.answers.length > 1)
         action(row, 'Remove', () => {
           p.questions.splice(i, 1)
@@ -172,6 +178,7 @@ export function customize(view, p, repaint) {
   const note = control(faith, 'In your words · 150 characters', document.createElement('textarea'))
   note.maxLength = 150
   note.value = p.explanation
+  guardField(note, 'explanation-warning')
   note.oninput = () => {
     p.explanation = note.value
     render()
@@ -217,8 +224,8 @@ export function customize(view, p, repaint) {
     const lines = [
       p.goals.join(' · '),
       p.showFaith && p.faith,
-      p.showExplanation && p.explanation,
-      ...p.answers.map((a, i) => a.trim() && p.questions[i] + ' ' + a),
+      p.showExplanation && cardText(p.explanation),
+      ...p.answers.map((a, i) => cardText(a) && p.questions[i] + ' ' + a),
     ]
     for (const line of lines.filter(Boolean)) {
       const el = document.createElement('div')
