@@ -7,9 +7,8 @@ requirements—not features to defer until after launch.
 
 ## Current status
 
-**Prelaunch. Sign-up is closed.** Production serves an installable Progressive
-Web App shell and does not accept accounts or student information. There are no
-live profiles, matching, or messaging services.
+**Prelaunch.** Production serves an account-enabled Progressive Web App shell.
+There are no live profiles, matching, or messaging services.
 
 The interactive Daily Seven experience and enrollment lab use fictional data
 and are included only in protected preview builds. A passing demo is not
@@ -39,35 +38,22 @@ the preview build as production.
 
 ## Backend foundation
 
-The backend follows the server-only Firebase Admin approach used by
-[`FLVSCODER1/linkup-app-v1`](https://github.com/FLVSCODER1/linkup-app-v1), but
-kinda. remains an interest-based dating product rather than LinkUp's school
-events product.
-
-The current Firebase foundation includes a closed-by-default Vercel profile
-endpoint, verified Firebase token checks, the exact
-`student.allenisd.org` email-domain check, server-side eligibility gating,
-draft-only profile storage, Firestore transaction rate limits, and deny-all
-client Firestore rules. It does **not** yet include a Persona integration,
-sign-up flow, profile review, public discovery, matching, chat, reporting, or
-account deletion. `KINDA_BACKEND_ENABLED` must remain false until those
-requirements are addressed.
-
-See [`docs/BACKEND.md`](docs/BACKEND.md) for the Firebase configuration and
-eligibility record contract. Do not commit credentials; use separate Firebase
-projects and service accounts for preview and production.
+The Firebase backend supports account creation and profile APIs. Configure
+`FIREBASE_WEB_API_KEY`, `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, and
+`FIREBASE_PRIVATE_KEY`. See [Firebase setup](docs/BACKEND.md#firebase-setup).
+Do not commit credentials; use separate Firebase projects and service accounts
+for preview and production.
 
 ## Release readiness
 
-Before any live student access, the project still needs a verified Persona
-integration for ages 14–18, a reviewed approach to account eligibility and
+Before any live student access, the project still needs a reviewed approach to account eligibility and
 revocation, production storage and recovery testing, profile review and
 moderation operations, account erasure, privacy and legal review, and rehearsed
 incident response.
 
 The release gate and outstanding evidence are tracked in
 [`docs/RELEASE_READINESS.md`](docs/RELEASE_READINESS.md) and
-[`docs/MASTER_PLAN.md`](docs/MASTER_PLAN.md). Keep sign-up closed until every
+[`docs/MASTER_PLAN.md`](docs/MASTER_PLAN.md). Real student access remains limited until every
 required gate has a named owner and verified evidence.
 
 ## Project layout

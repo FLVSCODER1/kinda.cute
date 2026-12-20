@@ -8,7 +8,7 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-    <title>kinda. · Coming soon</title>
+    <title>kinda. · Create account</title>
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="apple-touch-icon" sizes="192x192" href="/app-icon-192.png" />
     <link rel="icon" href="/app-icon.svg" />
@@ -22,19 +22,24 @@
     <main>
       <section class="welcome" aria-labelledby="welcome-title">
         <img class="app-mark" src="/app-icon-192.png" alt="" width="96" height="96" />
-        <p class="eyebrow">A private pilot in preparation</p>
+        <p class="eyebrow">Allen High pilot</p>
         <h1 id="welcome-title">A little closer.<br /><span>A lot more thoughtful.</span></h1>
         <p class="description">
-          kinda. is being prepared for the Allen High community. Accounts are not open while
-          school authorization, age verification, and safety support are being established.
+          Create an account with your verified Allen ISD student email.
         </p>
-        <button class="closed" type="button" disabled aria-disabled="true">Sign-up is closed</button>
-        <p class="footnote">No accounts, profiles, or student information are being accepted.</p>
+        <form id="account-form" class="account-form">
+          <label for="account-email">Student email</label>
+          <input id="account-email" name="email" type="email" autocomplete="email" required />
+          <label for="account-password">Password</label>
+          <input id="account-password" name="password" type="password" autocomplete="new-password" minlength="8" required />
+          <button class="closed" type="submit">Create account</button>
+        </form>
+        <p id="account-status" class="footnote" role="status" aria-live="polite"></p>
       </section>
     </main>
     <footer>
       <span>kinda. · Allen High pilot</span>
-      <span>Safety comes before sign-up.</span>
+      <span>Safety comes before launch.</span>
     </footer>
     <p id="notice" role="status" aria-live="polite"></p>
     <script type="module" src="/app.mjs"></script>

@@ -24,17 +24,9 @@ async function request({ method = 'GET', headers = {} } = {}) {
   return res
 }
 
-test('account API is closed by default and does not initialize Firebase', async t => {
-  const original = process.env.KINDA_BACKEND_ENABLED
-  t.after(() => {
-    if (original === undefined) delete process.env.KINDA_BACKEND_ENABLED
-    else process.env.KINDA_BACKEND_ENABLED = original
-  })
-  delete process.env.KINDA_BACKEND_ENABLED
-
+test('account API has no default closed gate', async () => {
   const response = await request()
-  assert.equal(response.statusCode, 503)
-  assert.equal(response.body.error, 'Account services are not open.')
+  assert.equal(response.statusCode, 401)
   assert.equal(response.headers['Cache-Control'], 'no-store')
   assert.equal(response.headers['Cross-Origin-Resource-Policy'], 'same-origin')
 })
@@ -55,14 +47,7 @@ test('account API rejects unsupported methods and cross-site calls', async () =>
   assert.equal(origin.statusCode, 403)
 })
 
-test('profile writes require JSON and Firestore blocks all direct client access', async t => {
-  const original = process.env.KINDA_BACKEND_ENABLED
-  t.after(() => {
-    if (original === undefined) delete process.env.KINDA_BACKEND_ENABLED
-    else process.env.KINDA_BACKEND_ENABLED = original
-  })
-  process.env.KINDA_BACKEND_ENABLED = 'true'
-
+test('profile writes require JSON and Firestore blocks all direct client access', async () => {
   const response = await request({
     method: 'PUT',
     headers: {

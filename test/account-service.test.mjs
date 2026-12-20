@@ -6,16 +6,8 @@ const now = Date.UTC(2026, 11, 20)
 const ID_TOKEN = 'synthetic-firebase-id-token-long-enough'
 const token = { uid: 'synthetic-user', email: 'student@student.allenisd.org', email_verified: true }
 
-function fixture({ claims = token, user = null, eligibility = {}, rateLimit = true } = {}) {
+function fixture({ claims = token, user = null, rateLimit = true } = {}) {
   const saved = new Map()
-  const verified = {
-    status: 'verified',
-    provider: 'persona',
-    ageYears: 16,
-    verifiedAt: now - 1000,
-    validUntil: now + 60 * 24 * 60 * 60 * 1000,
-    ...eligibility,
-  }
   const calls = []
   const auth = {
     async verifyIdToken(value, checkRevoked) {
@@ -33,10 +25,6 @@ function fixture({ claims = token, user = null, eligibility = {}, rateLimit = tr
     },
   }
   const store = {
-    async getEligibility(uid) {
-      assert.equal(uid, token.uid)
-      return verified
-    },
     async getProfile(uid) {
       return saved.get(uid) ?? null
     },
@@ -89,24 +77,6 @@ test('requires a verified student domain and checks Firebase revocation', async 
   )
 })
 
-test('fails closed without recent Persona verification for ages 14 through 18', async () => {
-  for (const eligibility of [
-    { status: 'pending' },
-    { provider: 'client' },
-    { ageYears: 13 },
-    { ageYears: 19 },
-    { validUntil: now },
-    { verifiedAt: now + 1 },
-    { validUntil: now + 91 * 24 * 60 * 60 * 1000 },
-    { validUntil: 'later' },
-  ]) {
-    const f = fixture({ eligibility })
-    await assert.rejects(f.service.getProfile(ID_TOKEN), error =>
-      error instanceof AccountError && error.status === 403,
-    )
-  }
-})
-
 test('profile writes are drafts and never accept identity or verification fields', async () => {
   const f = fixture()
   const result = await f.service.saveDraft(ID_TOKEN, {
@@ -148,7 +118,7 @@ test('rejects contact details, oversized fields, unexpected keys, and rate-limit
   )
 })
 
-test('rate limit and re-verification race can stop writes after first authentication', async () => {
+test('rate limit and storage failure stop writes after first authentication', async () => {
   const f = fixture()
   f.service = createAccountService({
     auth: {
@@ -156,15 +126,6 @@ test('rate limit and re-verification race can stop writes after first authentica
       async getUser() { return { email: token.email, emailVerified: true, disabled: false } },
     },
     store: {
-      async getEligibility() {
-        return {
-          status: 'verified',
-          provider: 'persona',
-          ageYears: 16,
-          verifiedAt: now - 1000,
-          validUntil: now + 30_000,
-        }
-      },
       async consumeRateLimit() { return true },
       async saveDraft() { return null },
     },
@@ -172,7 +133,7 @@ test('rate limit and re-verification race can stop writes after first authentica
   })
   const profile = { displayName: 'Kai', bio: '', interests: [] }
   await assert.rejects(f.service.saveDraft(ID_TOKEN, profile), error =>
-    error instanceof AccountError && error.status === 403,
+    error instanceof AccountError && error.status === 503,
   )
   assert.equal(f.saved.size, 0)
 })

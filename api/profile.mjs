@@ -29,10 +29,6 @@ export default async function handler(req, res) {
     return reply(res, 405, { error: 'Method not allowed.' })
   }
   if (!validRequestOrigin(req)) return reply(res, 403, { error: 'Request origin not allowed.' })
-  if (process.env.KINDA_BACKEND_ENABLED !== 'true') {
-    return reply(res, 503, { error: 'Account services are not open.' })
-  }
-
   const authorization = req.headers.authorization
   const token = typeof authorization === 'string' && authorization.startsWith('Bearer ')
     ? authorization.slice(7).trim()

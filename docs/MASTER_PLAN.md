@@ -9,7 +9,7 @@ the short handoff with each PR. Do not put student details or credentials in thi
 ## December 19–21 · Foundation
 
 - [x] Serve separate preview and public builds. Run the Node test suite before Vercel builds either one.
-- [x] Exercise six fictional enrollment scenarios, recheck and graduation in a browser. No account creation.
+- [x] Exercise six fictional enrollment scenarios, recheck and graduation in a browser.
 - [x] Define the server identity and data model. Isolate test data from production. Add a test provider, session expiry, revocation and permission tests. Document the smallest required configuration.
 - [x] Compare [provider coverage and school account restrictions](PROVIDERS.md). Integrate separate synthetic sources for identity, age and current primary campus into the session checks.
 - [ ] Confirm permitted use and test an authorized provider for ages 14–18, current campus, semester renewal, graduation and revocation. Require exact verified `student.allenisd.org` accounts and separate age/campus evidence. District email alone is insufficient.
@@ -69,7 +69,7 @@ the short handoff with each PR. Do not put student details or credentials in thi
 
 - [ ] Jan 3–4 · Exercise end-to-end fictional accounts on the protected staging branch. Cover sparse pools, transfers, provider failures, suspension, reporting, blocked users, time shifts and accessibility.
 - [ ] Jan 5–6 · Rehearse rollback and incident handling. Document privacy, consent, safety, policy and applicable legal review, including relevant Texas online dating disclosures. Verify approval and operational ownership before real enrollment.
-- [ ] Jan 7 · Report test evidence and a release decision. Keep real signup and student interactions closed if readiness is unresolved. A working simulation alone does not establish launch readiness.
+- [ ] Jan 7 · Report test evidence and a release decision. Keep real student interactions limited if readiness is unresolved. A working simulation alone does not establish launch readiness.
 
 Deferred until after the pilot review · subscriptions, additional cosmetics, relationship activities, Instagram exchange, voice and media messages. No paid visibility or paid retries.
 

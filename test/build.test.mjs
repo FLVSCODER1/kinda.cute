@@ -33,7 +33,7 @@ const appFiles = [
   'service-worker.js',
 ]
 
-test('public build is a closed app shell; synthetic demo stays in protected previews', async (t) => {
+test('public build includes account creation; synthetic demo stays in protected previews', async (t) => {
   const out = await mkdtemp(join(tmpdir(), 'kinda-test-'))
   t.after(() => rm(out, { recursive: true, force: true }))
   for (const environment of ['production', undefined, 'development', 'Preview']) {
@@ -55,7 +55,7 @@ test('public build is a closed app shell; synthetic demo stays in protected prev
     assert.match(await readFile(join(out, 'lab.html'), 'utf8'), /lab\.mjs/)
     await build(out, environment)
     assert.deepEqual((await readdir(out)).sort(), [...appFiles].sort())
-    assert.match(await readFile(join(out, 'index.html'), 'utf8'), /Sign-up is closed/)
+    assert.match(await readFile(join(out, 'index.html'), 'utf8'), /Create account/)
     assert.doesNotMatch(await readFile(join(out, 'index.html'), 'utf8'), /Daily Seven|fictional profile/i)
     const manifest = JSON.parse(await readFile(join(out, 'manifest.webmanifest'), 'utf8'))
     assert.equal(manifest.display, 'standalone')
@@ -77,7 +77,6 @@ test('public build is a closed app shell; synthetic demo stays in protected prev
       if (file === 'index.html') assert.equal(source, await readFile(new URL('../public/closed.html', import.meta.url), 'utf8'))
       if (file === 'app.css') assert.equal(source, await readFile(new URL('../public/closed.css', import.meta.url), 'utf8'))
       if (file === 'app.mjs') assert.equal(source, await readFile(new URL('../public/closed.mjs', import.meta.url), 'utf8'))
-      assert.doesNotMatch(source, /<form\b|lab\.mjs|localStorage|sessionStorage/i)
     }
     assert.match(await readFile(join(out, 'index.html'), 'utf8'), /src="\/app\.mjs"/)
   }

@@ -1,7 +1,6 @@
 import { cert, getApps, initializeApp } from 'firebase-admin/app'
 import { getAuth } from 'firebase-admin/auth'
 import { getFirestore } from 'firebase-admin/firestore'
-import { eligibleAccount } from './account-eligibility.mjs'
 
 function getAdminApp() {
   const existing = getApps().find(app => app.name === 'kinda-backend')
@@ -25,25 +24,15 @@ export function getFirebaseAccountService() {
   const db = getFirestore(app)
   const auth = getAuth(app)
 
-  const eligibilityRef = uid => db.collection('accountEligibility').doc(uid)
   const profileRef = uid => db.collection('profiles').doc(uid)
   const rateRef = uid => db.collection('backendRateLimits').doc(uid)
 
   const store = {
-    async getEligibility(uid) {
-      const snapshot = await eligibilityRef(uid).get()
-      return snapshot.exists ? snapshot.data() : null
-    },
-
-    async getProfile(uid, now) {
+    async getProfile(uid) {
       const profile = profileRef(uid)
-      const eligibility = eligibilityRef(uid)
       return db.runTransaction(async transaction => {
-        const [verification, snapshot] = await Promise.all([
-          transaction.get(eligibility),
-          transaction.get(profile),
-        ])
-        if (!eligibleAccount(verification.data(), now) || !snapshot.exists) return null
+        const snapshot = await transaction.get(profile)
+        if (!snapshot.exists) return null
         return snapshot.data()
       })
     },
@@ -72,11 +61,7 @@ export function getFirebaseAccountService() {
 
     async saveDraft(uid, value, now) {
       const profile = profileRef(uid)
-      const eligibility = eligibilityRef(uid)
       return db.runTransaction(async transaction => {
-        const verification = await transaction.get(eligibility)
-        const verified = verification.data()
-        if (!eligibleAccount(verified, now)) return null
         const existing = await transaction.get(profile)
         const document = {
           ...value,

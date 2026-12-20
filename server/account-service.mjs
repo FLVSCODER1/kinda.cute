@@ -1,5 +1,36 @@
 import { hasContact } from '../public/safety.mjs'
-import { eligibleAccount, validateProfileDraft } from './account-eligibility.mjs'
+
+export function validateProfileDraft(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return { valid: false, error: 'Profile must be an object.' }
+  }
+  const allowed = new Set(['displayName', 'bio', 'interests'])
+  if (Object.keys(value).some(key => !allowed.has(key))) {
+    return { valid: false, error: 'Profile contains unsupported fields.' }
+  }
+
+  const { displayName, bio, interests } = value
+  if (typeof displayName !== 'string' || displayName.trim().length < 1 ||
+      displayName.trim().length > 32 || /[<>]/u.test(displayName)) {
+    return { valid: false, error: 'Display name must be 1–32 characters.' }
+  }
+  if (typeof bio !== 'string' || bio.length > 300 || /[<>]/u.test(bio)) {
+    return { valid: false, error: 'Bio must be 300 characters or fewer.' }
+  }
+  if (!Array.isArray(interests) || interests.length > 10 ||
+      interests.some(item => typeof item !== 'string' || item.trim().length < 1 ||
+        item.trim().length > 36 || /[<>]/u.test(item))) {
+    return { valid: false, error: 'Choose up to 10 valid interests.' }
+  }
+  return {
+    valid: true,
+    value: {
+      displayName: displayName.trim(),
+      bio: bio.trim(),
+      interests: [...new Set(interests.map(item => item.trim()))],
+    },
+  }
+}
 
 const EMAIL_DOMAIN = 'student.allenisd.org'
 const WINDOW_MS = 60_000
@@ -50,11 +81,6 @@ export function createAccountService({ auth, store, clock = Date.now }) {
     }
 
     const now = clock()
-    const eligibility = await store.getEligibility(claims.uid)
-    if (!eligibleAccount(eligibility, now)) {
-      throw new AccountError(403, 'Current age verification is required.')
-    }
-
     if (!(await store.consumeRateLimit(claims.uid, now, REQUEST_LIMIT, WINDOW_MS))) {
       throw new AccountError(429, 'Too many requests. Try again shortly.')
     }
@@ -84,7 +110,7 @@ export function createAccountService({ auth, store, clock = Date.now }) {
         throw new AccountError(400, 'Remove contact details and links from your profile.')
       }
       const saved = await store.saveDraft(uid, result.value, now)
-      if (!saved) throw new AccountError(403, 'Current age verification is required.')
+      if (!saved) throw new AccountError(503, 'Profile storage is temporarily unavailable.')
       return {
         displayName: saved.displayName,
         bio: saved.bio,

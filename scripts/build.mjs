@@ -49,7 +49,7 @@ const pwaFiles = [
   'public/service-worker.js',
 ]
 
-// Public production serves the closed app shell. Only protected previews include the synthetic demo.
+// Public production serves the account-enabled app shell. Only protected previews include the synthetic demo.
 export async function build(destination, environment) {
   const preview = environment === 'preview'
   const files = preview
@@ -88,7 +88,7 @@ export async function build(destination, environment) {
     resolve(destination, 'service-worker.js'),
     worker.replace('const PREVIEW_ASSETS = []', 'const PREVIEW_ASSETS = ' + JSON.stringify(previewAssets)),
   )
-  console.log('Built', preview ? 'synthetic protected preview' : 'closed mobile app shell')
+  console.log('Built', preview ? 'synthetic protected preview' : 'account-enabled mobile app shell')
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

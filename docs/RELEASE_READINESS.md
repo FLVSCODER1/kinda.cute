@@ -21,17 +21,13 @@ The full local suite passed 81 tests on December 20, 2026.
 
 ## Required before live enrollment
 
-1. Confirm applicable school-account policies and any permission required for this use.
-2. Verify Persona's permitted-use terms and coverage for the specific 14–18 age range and required rechecks.
-3. Add a production Persona adapter that receives only verified vendor evidence.
-4. Add an authoritative account adapter for the exact `student.allenisd.org` domain and revocation.
-5. Establish current primary Allen High enrollment independently; a district email domain alone cannot establish campus.
-6. Use durable shared storage on isolated deployed workers and rerun outage, race and deletion tests.
-7. Build real profile review, moderation, chat, reporting, blocking and account-deletion routes.
-8. Complete trained-reviewer staffing, incident response, privacy, retention, appeal and Texas legal review.
-9. Exercise fictional end-to-end accounts on protected staging with accessibility and time-shift coverage.
-10. Approve rollback and emergency-disable procedures with named operational owners.
+1. Add a production eligibility adapter that receives only verified evidence.
+2. Add an authoritative account adapter for the exact `student.allenisd.org` domain and revocation.
+3. Use durable shared storage on isolated deployed workers and rerun outage, race and deletion tests.
+4. Build real profile review, moderation, chat, reporting, blocking and account-deletion routes.
+5. Exercise fictional end-to-end accounts on protected staging with accessibility and time-shift coverage.
+6. Approve rollback and emergency-disable procedures with named operational owners.
 
 ## Launch gate
 
-Keep signup and live student access disabled until every item above has a named owner and recorded evidence. A passing simulation, working domain gate or successful age verification alone is not launch approval.
+Keep live student access limited until every item above has a named owner and recorded evidence. A passing simulation, working domain gate or successful account creation alone is not launch approval.

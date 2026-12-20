@@ -118,7 +118,26 @@ h1 span {
   color: #fff;
   background: var(--accent);
   font-weight: 800;
-  opacity: 0.72;
+}
+.account-form {
+  display: grid;
+  gap: 10px;
+  text-align: left;
+}
+.account-form label {
+  color: var(--sub);
+  font-size: 13px;
+  font-weight: 750;
+}
+.account-form input {
+  width: 100%;
+  min-height: 52px;
+  border: 1px solid rgba(80, 56, 44, 0.16);
+  border-radius: 16px;
+  background: #fff;
+  color: var(--text);
+  padding: 0 14px;
+  font: inherit;
 }
 .footnote {
   margin: 14px 0 0;

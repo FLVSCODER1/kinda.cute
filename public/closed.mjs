@@ -40,6 +40,40 @@ installButton.addEventListener('click', async () => {
   }
 })
 
+const accountForm = document.querySelector('#account-form')
+const accountStatus = document.querySelector('#account-status')
+
+accountForm?.addEventListener('submit', async event => {
+  event.preventDefault()
+  const submit = accountForm.querySelector('button[type="submit"]')
+  submit.disabled = true
+  accountStatus.textContent = 'Creating account...'
+
+  const form = new FormData(accountForm)
+  try {
+    const response = await fetch('/api/account', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: String(form.get('email') ?? '').trim(),
+        password: String(form.get('password') ?? ''),
+      }),
+    })
+    const body = await response.json().catch(() => ({}))
+    if (!response.ok) {
+      accountStatus.textContent = body.error || 'Could not create the account.'
+      return
+    }
+    if (body.idToken) sessionStorage.setItem('kinda.idToken', body.idToken)
+    accountStatus.textContent = 'Account created. Check your student email to verify it.'
+    accountForm.reset()
+  } catch {
+    accountStatus.textContent = 'Could not reach the account service.'
+  } finally {
+    submit.disabled = false
+  }
+})
+
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('/service-worker.js', { scope: '/' }).catch(() => {
     toast('Offline app setup failed. The page still works while online.')
