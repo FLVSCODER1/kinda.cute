@@ -16,6 +16,7 @@ the short handoff with each PR. Do not put student details or credentials in thi
 - [x] Require an explicit session store and test revocation during an in-flight lookup, expiry and loss of eligibility across independent SQLite connections with synthetic data.
 - [x] Exercise partial and total storage outages, timeouts, logout retry and restart in separate local Node processes with synthetic data. See [session recovery](SESSIONS.md).
 - [x] Test emergency pause, restart, resume, in-flight denial and explicit expiry cleanup using synthetic records only.
+- [x] Exercise subject-wide session erasure, delayed issuance and restartable permit cleanup with synthetic records. See [deletion procedure](SESSIONS.md#account-deletion-and-session-cleanup).
 - [ ] Validate durable shared storage across actual server instances before exposing any account route. Local SQLite is a test fixture only.
 - [ ] Prove the chosen provider flow with test credentials. Keep verification documents out of app storage. Establish retention, deletion, appeal and incident procedures.
 
@@ -77,5 +78,5 @@ Deferred until after the pilot review · subscriptions, additional cosmetics, re
 - Check main, open PRs, current deployments and this checklist. Prioritize unfinished work and avoid duplicate builds. Keep the next task actionable. No separate reporting-only session.
 - Run `node --test` and `node scripts/build.mjs` on Node 24 or later. For a local simulation use `VERCEL_ENV=preview node scripts/build.mjs` then `python3 -m http.server 8080 --bind 127.0.0.1 -d dist`. The static server falls back to exact interest matches. Use Vercel dev or the protected preview for the hobby endpoint. To switch back, rebuild with `VERCEL_ENV=production`.
 - Each PR gets a Vercel preview. Verify the latest commit, tests, intended diff and preview before merging. Confirm main stays healthy and advance the staging branch to tested main by fast-forward only. Never expose preview modules through public routes.
-- **Latest** · Open My data in the footer or Me. Check separate removal of profile, activity and photos. Online lookup is opt-in per visit. Run `node --test test/privacy.test.mjs test/interests.test.mjs`. Deletion covers demo state only. It cannot recall submitted labels or remove infrastructure logs. No student access.
-- **Next** · Confirm hosting log retention and plan account deletion before any persistent student data. Test recovery across deployed workers after backend approval. Provider authorization, privacy and moderation review remain open. Remove stock demo before launch.
+- **Latest** · Run `node --test test/sessions.test.mjs` for subject erasure, access races, isolation and cleanup retries. No project drains listed on Dec 20. Team retention remains unverified. No live routes or workers.
+- **Next** · Verify log and trace retention before persistent student data. Exercise deletion and restoration on isolated workers after storage approval. Independently check anonymous API abuse limits. Provider authorization, privacy and moderation review remain open. Remove stock demo before launch.

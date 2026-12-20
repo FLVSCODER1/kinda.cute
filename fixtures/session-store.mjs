@@ -9,6 +9,12 @@ export function testStore(path = ':memory:') {
       issuedAt INTEGER NOT NULL, expiresAt INTEGER NOT NULL
     ) STRICT;
     CREATE INDEX IF NOT EXISTS expiry ON sessions(expiresAt);
+    CREATE INDEX IF NOT EXISTS owner ON sessions(subject);
+    CREATE TABLE IF NOT EXISTS issuance (
+      id INTEGER PRIMARY KEY CHECK (id = 1), generation INTEGER NOT NULL
+    ) STRICT;
+    INSERT OR IGNORE INTO issuance VALUES (1, 1);
+    CREATE TABLE IF NOT EXISTS permit_cleanup (digest TEXT PRIMARY KEY) STRICT;
   `)
   // A second file lets tests take either store offline independently.
   const permits = new DatabaseSync(path === ':memory:' ? path : path + '.permits')
@@ -30,13 +36,21 @@ export function testStore(path = ':memory:') {
   const read = permits.prepare('SELECT expiresAt FROM permits, access_state WHERE digest = ? AND paused = 0')
   const drop = permits.prepare('DELETE FROM permits WHERE digest = ?')
   const purge = db.prepare('DELETE FROM sessions WHERE expiresAt <= ?')
-  const insert = db.prepare('INSERT INTO sessions VALUES (?, ?, ?, ?, ?)')
+  const generation = db.prepare('SELECT generation FROM issuance WHERE id = 1')
+  const insert = db.prepare(`
+    INSERT INTO sessions SELECT ?, ?, ?, ?, ? FROM issuance WHERE id = 1 AND generation = ?
+  `)
+  const enqueue = db.prepare('INSERT OR IGNORE INTO permit_cleanup SELECT digest FROM sessions WHERE subject = ?')
+  const forget = db.prepare('DELETE FROM sessions WHERE subject = ?')
+  const pending = db.prepare('SELECT digest FROM permit_cleanup ORDER BY rowid LIMIT 64')
+  const acknowledge = db.prepare('DELETE FROM permit_cleanup WHERE digest = ?')
   const get = db.prepare('SELECT subject, revision, issuedAt, expiresAt FROM sessions WHERE digest = ?')
   const remove = db.prepare('DELETE FROM sessions WHERE digest = ?')
   return {
-    insert(key, { subject, revision, issuedAt, expiresAt }) {
+    generation: () => generation.get()?.generation,
+    insert(key, { subject, revision, issuedAt, expiresAt }, expected) {
       purge.run(issuedAt)
-      return insert.run(key, subject, revision, issuedAt, expiresAt).changes === 1
+      return insert.run(key, subject, revision, issuedAt, expiresAt, expected).changes === 1
     },
     get: key => get.get(key),
     remove(key) {
@@ -44,6 +58,26 @@ export function testStore(path = ':memory:') {
       return true
     },
     // Maintenance controls stay outside the application service.
+    eraseSubject(subject) {
+      db.exec('BEGIN IMMEDIATE')
+      try {
+        // An outstanding proof cannot repopulate a deleted subject. No
+        // table of deleted identities is needed.
+        db.exec('UPDATE issuance SET generation = generation + 1')
+        enqueue.run(subject)
+        forget.run(subject)
+        db.exec('COMMIT')
+        return true
+      } catch (error) {
+        db.exec('ROLLBACK')
+        throw error
+      }
+    },
+    pendingCleanup: () => pending.all().map(row => row.digest),
+    finishCleanup: key => {
+      acknowledge.run(key)
+      return true
+    },
     sweep(now) {
       purge.run(now)
       purgePermits.run(now)

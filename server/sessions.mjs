@@ -60,6 +60,7 @@ export function createSessionService(provider, clock = Date.now, store, { timeou
     }
   }
   if (store.permits === store) throw new TypeError('Separate permit store required')
+  if (typeof store.generation !== 'function') throw new TypeError('Issuance generation required')
   if (typeof store.permits.epoch !== 'function') throw new TypeError('Permit epoch required')
 
   async function invalidate(key) {
@@ -86,7 +87,8 @@ export function createSessionService(provider, clock = Date.now, store, { timeou
     if (!validText(proof)) return null
     try {
       // A pause must invalidate even proofs already in flight when it began.
-      const generation = await run(() => store.permits.epoch())
+      const [generation, issuance] = await run(() => Promise.all([store.permits.epoch(), store.generation()]))
+      if (!Number.isSafeInteger(issuance) || issuance < 1) return null
       if (!Number.isSafeInteger(generation) || generation < 1) return null
       const claimed = await run(() => provider.consume(proof))
       const identity = await run(() => readIdentity(provider, claimed))
@@ -98,9 +100,13 @@ export function createSessionService(provider, clock = Date.now, store, { timeou
       const session = { subject, revision, issuedAt: now, expiresAt }
       const key = digest(token)
       if (!active(session, now)) return null
-      if (await run(() => store.insert(key, session)) !== true) return null
       try {
-        if (await run(() => store.permits.insert(key, expiresAt, now, generation)) !== true || !active(session, clock())) {
+        // Commit the subject-bearing record last, conditional on no erasure
+        // since proof consumption began. A late permit alone grants nothing.
+        if (await run(() => store.permits.insert(key, expiresAt, now, generation)) !== true ||
+            !active(session, clock()) ||
+            await run(() => store.insert(key, session, issuance)) !== true ||
+            !await readSession(key) || !active(session, clock())) {
           await invalidate(key)
           return null
         }

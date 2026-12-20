@@ -1,3 +1,4 @@
+import { drainPermits, eraseSessions } from '../server/session-erasure.mjs'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -468,9 +469,9 @@ test('explicit cleanup removes both expired records without another login', asyn
   const f = fixture({}, store)
   const insert = store.insert
   const keys = []
-  store.insert = (key, record) => {
-    keys.push(key)
-    return insert(key, record)
+  store.insert = (...args) => {
+    keys.push(args[0])
+    return insert(...args)
   }
   const first = await f.issue('one')
   f.advance(1000)
@@ -480,4 +481,110 @@ test('explicit cleanup removes both expired records without another login', asyn
   assert.equal(store.permits.get(keys[0]), undefined)
   assert.equal(store.get(keys[1]).expiresAt, second.expiresAt)
   assert.equal(store.permits.get(keys[1]), second.expiresAt)
+})
+
+test('subject erasure ends all owned sessions and preserves other owners across restart', async t => {
+  const path = database(t)
+  const store = testStore(path)
+  const a = fixture({}, store)
+  const b = fixture({}, store)
+  b.identity.subject = 'synthetic-b'
+  b.provider.consume = async () => b.identity.subject
+  b.provider.lookup = async () => b.identity
+  const first = await a.issue('one')
+  const second = await a.issue('two')
+  const other = await b.issue('one')
+  assert.equal(await eraseSessions(store, subject), true)
+  assert.equal(await eraseSessions(store, subject), true)
+  const digests = store.pendingCleanup()
+  assert.equal(digests.length, 2)
+  for (const digest of digests) {
+    assert.equal(store.get(digest), undefined)
+    assert.equal(store.permits.get(digest), first.expiresAt)
+  }
+  assert.equal(await b.authorize(other.token, 'draft:read', b.identity.subject), true)
+  store.permits.remove = async () => false
+  assert.equal(await drainPermits(store), false)
+  store.close()
+  const reopened = testStore(path)
+  try {
+    assert.deepEqual(reopened.pendingCleanup(), digests)
+    assert.equal(await drainPermits(reopened), true)
+    for (const digest of digests) assert.equal(reopened.permits.get(digest), undefined)
+    const fresh = fixture({}, reopened)
+    assert.equal(await fresh.allowed(first.token), false)
+    assert.equal(await fresh.allowed(second.token), false)
+    const service = createSessionService(b.provider, () => start, reopened)
+    assert.equal(await service.authorize(other.token, 'draft:read', b.identity.subject), true)
+  } finally {
+    reopened.close()
+  }
+})
+
+test('erasure defeats proof, storage and authorization races on separate connections', async t => {
+  for (const phase of ['consume', 'insert', 'draft']) {
+    const path = database(t)
+    const store = testStore(path)
+    const maintenance = testStore(path)
+    try {
+      const f = fixture({}, store)
+      const issued = await f.issue('one')
+      const entered = Promise.withResolvers()
+      const proceed = Promise.withResolvers()
+      const target = phase === 'insert' ? store : f.provider
+      const method = phase === 'draft' ? 'lookup' : phase
+      const original = target[method]
+      target[method] = async (...args) => {
+        entered.resolve()
+        await proceed.promise
+        return original(...args)
+      }
+      const pending = phase === 'draft' ? f.allowed(issued.token) : f.issue('two')
+      await entered.promise
+      assert.equal(await eraseSessions(maintenance, subject), true)
+      assert.equal(await drainPermits(maintenance), true)
+      proceed.resolve()
+      assert.equal(await pending, phase === 'draft' ? false : null)
+      assert.equal(await f.allowed(issued.token), false)
+      await eraseSessions(maintenance, subject)
+      assert.deepEqual(maintenance.pendingCleanup(), [])
+    } finally {
+      store.close()
+      maintenance.close()
+    }
+  }
+})
+
+test('missing deletion acknowledgement never marks work complete', async t => {
+  const store = testStore()
+  t.after(() => store.close())
+  const f = fixture({}, store)
+  await f.issue('one')
+  for (const value of [undefined, {}, '', '  ']) assert.equal(await eraseSessions(store, value), false)
+  assert.deepEqual(store.pendingCleanup(), [])
+  assert.equal(await eraseSessions(store, subject), true)
+  const finish = store.finishCleanup
+  store.finishCleanup = () => { throw Error('offline') }
+  assert.equal(await drainPermits(store), false)
+  assert.equal(store.pendingCleanup().length, 1)
+  store.finishCleanup = finish
+  assert.equal(await drainPermits(store), true)
+  assert.equal(await drainPermits(store), true)
+  store.eraseSubject = async () => undefined
+  assert.equal(await eraseSessions(store, subject), false)
+})
+
+test('cleanup limits each pass and retains outstanding permit work', async t => {
+  const store = testStore()
+  t.after(() => store.close())
+  for (let i = 0; i < 65; i++) {
+    const key = i.toString(16).padStart(64, '0')
+    const record = { subject, revision: 'v1', issuedAt: start, expiresAt: start + 1000 }
+    assert.equal(store.insert(key, record, store.generation()), true)
+    assert.equal(store.permits.insert(key, record.expiresAt, start, store.permits.epoch()), true)
+  }
+  await eraseSessions(store, subject)
+  assert.equal(await drainPermits(store), false)
+  assert.equal(store.pendingCleanup().length, 1)
+  assert.equal(await drainPermits(store), true)
 })
