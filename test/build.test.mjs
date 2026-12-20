@@ -16,6 +16,7 @@ const publicFiles = [
   'index.html',
   'interests.mjs',
   'pack.mjs',
+  'samples.html',
 ]
 
 test('public demo survives a rebuild without the protected lab or server files', async (t) => {
@@ -42,4 +43,16 @@ test('public demo survives a rebuild without the protected lab or server files',
     }
     assert.match(await readFile(join(out, 'index.html'), 'utf8'), /src="\/app\.mjs"/)
   }
+})
+
+test('temporary gallery keeps stock models separate and opens without replacing the demo', async () => {
+  const html = await readFile(new URL('../public/samples.html', import.meta.url), 'utf8')
+  const home = await readFile(new URL('../public/index.html', import.meta.url), 'utf8')
+  assert.match(home, /href="\/samples\.html" target="_blank" rel="noopener"/)
+  assert.match(html, /Fictional profiles/)
+  assert.match(html, /The models are not members/)
+  assert.doesNotMatch(html, /<script|<form|data-action=|<img[^>]+src="https?:/i)
+  assert.equal(html.match(/<article\b/g).length, 3)
+  assert.equal(html.match(/data:image\/webp;base64,/g).length, 6)
+  assert.equal(html.match(/<h3>/g).length, 9)
 })
