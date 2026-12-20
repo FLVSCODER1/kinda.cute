@@ -4,13 +4,26 @@ import { findOverlaps } from '../server/interest-model.mjs'
 
 const sampleTopics = roster.map((row) => row.slice(1, 3))
 const reply = (data, status = 200) =>
-  Response.json(data, { status, headers: { 'Cache-Control': 'no-store' } })
+  Response.json(data, {
+    status,
+    headers: {
+      'Cache-Control': 'no-store',
+      'Cross-Origin-Resource-Policy': 'same-origin',
+      'X-Content-Type-Options': 'nosniff',
+      ...(status === 405 ? { Allow: 'POST' } : {}),
+    },
+  })
 
 // Anonymous, stateless demo only. No identity lookup, persistence or external APIs.
 export default {
   async fetch(request) {
-    if (request.method !== 'POST') return new Response(null, { status: 405, headers: { Allow: 'POST' } })
-    if (request.headers.get('sec-fetch-site') === 'cross-site') return reply(null, 403)
+    if (request.method !== 'POST') return reply(null, 405)
+    const url = new URL(request.url)
+    const site = request.headers.get('sec-fetch-site')
+    const origin = request.headers.get('origin')
+    if ((site !== null && site !== 'same-origin') || (origin !== null && origin !== url.origin))
+      return reply(null, 403)
+    if (url.search) return reply(null, 400)
     if (request.headers.get('content-type')?.split(';')[0].trim() !== 'application/json')
       return reply(null, 415)
     if (!request.body) return reply(null, 400)

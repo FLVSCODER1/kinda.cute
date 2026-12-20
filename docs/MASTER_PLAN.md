@@ -24,7 +24,7 @@ the short handoff with each PR. Do not put student details or credentials in thi
 - [x] Add responsive Discover, Matches and Me navigation, light and dark themes, rounded type and cherry accents.
 - [x] Save mode, theme and reduced motion only in this browser. Support blocked storage and clear the display key on Reset demo.
 - [x] Keep Close visible when scrolling profiles and other dialogs. Check keyboard scrolling, Escape and return focus on short screens.
-- [x] Demo the Me editor with in-tab photos, bio, custom and suggested interests. Preserve display labels and compare private hobby keys against fictional cards on the server.
+- [x] Demo the Me editor with in-tab photos, bio, custom and suggested interests. Preserve display labels and compare private hobby keys against fictional cards on the server only after opt-in.
 - [x] Simulate card themes, one to five prompts, two intentions, optional religion with independent display controls, three private filters and seven compatibility questions. Show specific shared reasons only.
 - [x] Simulate the two-photo minimum, solo cover guidance, cover recheck and secondary photo review in the tab. Sample badges describe enrollment, age and photo checks. No identity evidence or actual approval.
 - [ ] Build profiles, private preferences, seven starter questions, 15 optional follow-ups and a skippable daily question.
@@ -53,6 +53,13 @@ the short handoff with each PR. Do not put student details or credentials in thi
 
 ## December 31–January 2 · Safety and privacy
 
+- [x] Clear the local profile independently of activity and stored display preferences.
+- [x] Remove all photo copies, including review and cover state, and interrupt pending imports.
+- [x] Clear fictional activity, pending undo, comments and pack state independently.
+- [x] Keep hobbies local by default. Cancel outstanding related-interest requests on removal or opt-out.
+- [x] Discard in-tab profile and activity on page exit and remove closed dialog drafts.
+- [x] Reject browser origin mismatches and query inputs on the interest endpoint. Disable response caching.
+- [x] Restrict scripts, framing, connections, referrers and unused browser permissions in the deployment configuration.
 - [ ] Make blocking, unmatching and reporting accessible from profiles, matches and archived chats. Enforce mutual invisibility and revoke stale access immediately.
 - [ ] Add severity-based text warnings and blocking, a restricted incident queue, human escalation and appeals. Audit moderator access. Never let ordinary members or peer testers browse private messages.
 - [ ] Test deletion, rate limits, abuse prevention, notification privacy, emergency disablement and moderation coverage. Confirm trained reviewer availability and response expectations.
@@ -70,5 +77,5 @@ Deferred until after the pilot review · subscriptions, additional cosmetics, re
 - Check main, open PRs, current deployments and this checklist. Prioritize unfinished work and avoid duplicate builds. Keep the next task actionable. No separate reporting-only session.
 - Run `node --test` and `node scripts/build.mjs` on Node 24 or later. For a local simulation use `VERCEL_ENV=preview node scripts/build.mjs` then `python3 -m http.server 8080 --bind 127.0.0.1 -d dist`. The static server falls back to exact interest matches. Use Vercel dev or the protected preview for the hobby endpoint. To switch back, rebuild with `VERCEL_ENV=production`.
 - Each PR gets a Vercel preview. Verify the latest commit, tests, intended diff and preview before merging. Confirm main stays healthy and advance the staging branch to tested main by fast-forward only. Never expose preview modules through public routes.
-- **Latest** · Session access now needs a matching permit. Either confirmed deletion ends access. Retry unconfirmed logout after an outage. Run `node --test test/sessions.test.mjs test/enrollment-provider.test.mjs`. Local process tests only. Signup, matching and messaging stay closed.
-- **Next** · Verify the store contract across isolated deployed workers once an approved test backend is available. Verify emergency shutdown and scheduled cleanup there. Until then, check deletion and retention across the existing demo and API. Provider authorization, privacy and moderation review remain open. Remove the stock demo before launch.
+- **Latest** · Open My data in the footer or Me. Check separate removal of profile, activity and photos. Online lookup is opt-in per visit. Run `node --test test/privacy.test.mjs test/interests.test.mjs`. Deletion covers demo state only. It cannot recall submitted labels or remove infrastructure logs. No student access.
+- **Next** · Confirm hosting log retention and plan account deletion before any persistent student data. Test recovery across deployed workers after backend approval. Provider authorization, privacy and moderation review remain open. Remove stock demo before launch.

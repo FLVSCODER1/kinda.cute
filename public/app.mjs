@@ -2,7 +2,7 @@ import { hasContact } from './safety.mjs'
 import { loadDisplay, saveDisplay, clearDisplay } from './preferences.mjs'
 import { sampleCards } from './samples.mjs'
 import { bindWrapper, tear, deal, flip } from './pack.mjs'
-import { blankProfile, mountEditor, connections } from './editor.mjs'
+import { blankProfile, mountEditor, connections, clearProfile, clearPhotos } from './editor.mjs'
 import { icon, portrait } from './art.mjs'
 import { fit, sample } from './customize.mjs'
 import {
@@ -27,7 +27,7 @@ const label = (name) => name[0].toUpperCase() + name.slice(1)
 let demo = startDemo(),
   ids = demo.ids,
   shift = 0
-let person = blankProfile()
+const person = blankProfile()
 let state = demo.pack
 let page = 'discover'
 let opening = false
@@ -100,16 +100,19 @@ async function openPack(direction = 1, progress = 0) {
   const packet = get('.packet')
   if (!packet || opening) return
   opening = true
+  const original = demo
   const origin = packet.getBoundingClientRect()
   const animate = motion()
   try {
     if (animate) await tear(packet, direction, progress)
   } finally {
     opening = false
-    state.opened = true
-    draw()
-    if (animate) deal([...app.querySelectorAll('.card')], origin)
-    get('.back')?.focus({ preventScroll: true })
+    if (demo === original) {
+      state.opened = true
+      draw()
+      if (animate) deal([...app.querySelectorAll('.card')], origin)
+      get('.back')?.focus({ preventScroll: true })
+    }
   }
 }
 
@@ -327,6 +330,12 @@ function matches() {
   )
 }
 
+function renderLikes() {
+  const count = demo.done ? 0 : remaining(state)
+  get('#likes').innerHTML = icon('heart') + count + ' left'
+  get('#likes').setAttribute('aria-label', count + ' likes left')
+}
+
 function draw() {
   syncPack()
   renderUndo()
@@ -340,8 +349,7 @@ function draw() {
       ),
     )
     .join('')
-  get('#likes').innerHTML = icon('heart') + (demo.done ? 0 : remaining(state)) + ' left'
-  get('#likes').setAttribute('aria-label', (demo.done ? 0 : remaining(state)) + ' likes left')
+  renderLikes()
   get('#settings').innerHTML = icon('settings')
   if (page === 'me') mountEditor(app, person)
   else {
@@ -380,6 +388,58 @@ function modal(content, title = 'modalTitle') {
   dialog.querySelector('.dialog-body').scrollTop = 0
 }
 
+const erasures = {
+  photos: [
+    'Remove photos',
+    'Remove every photo, including the cover and copies in the review simulator. Keep the rest of your profile.',
+  ],
+  profile: [
+    'Clear profile',
+    'Remove photos, bio, interests, answers and private preferences. Keep card activity and display settings.',
+  ],
+  activity: [
+    'Clear activity',
+    'Clear likes, comments, passes, dismissals and sample matches. This restarts the pack. Keep your profile and display settings.',
+  ],
+}
+
+function privacy() {
+  const count = (n, noun) => n + ' ' + noun + (n === 1 ? '' : 's')
+  modal(
+    '<section class="settings"><h2 id="modalTitle">My data</h2>' +
+      '<p>This tab holds your profile and demo activity. Refreshing or leaving clears both. Only display settings are saved in this browser.</p>' +
+      '<small>' +
+      count(person.photos.length, 'photo') +
+      ' · ' +
+      count(person.tags.length, 'interest') +
+      ' · Online lookup ' +
+      (person.online ? 'on' : 'off') +
+      '</small>' +
+      Object.entries(erasures)
+        .map(([key, [title]]) => button('erase-' + key, title, 'data-option'))
+        .join('') +
+      '<small>Reset demo also removes saved display settings. Clearing local data cannot recall labels already sent for online lookup.</small>' +
+      button('reset', 'Reset demo', 'btn primary') +
+      '</section>',
+  )
+}
+
+function clearActivity() {
+  clearTimeout(toastTimer)
+  get('#notice').textContent = ''
+  start = null
+  demo = startDemo()
+  shift = 0
+  syncPack()
+  renderUndo()
+}
+
+function clearVisit() {
+  clearProfile(person)
+  clearActivity()
+  page = 'discover'
+}
+
 function run(action) {
   if (opening) return
   const before = page
@@ -412,9 +472,40 @@ function run(action) {
   if (dialog.open) dialog.close()
   dialog.replaceChildren()
   if (key === 'close') return
+  if (key === 'privacy') return privacy()
+  if (key === 'erase' && Object.hasOwn(erasures, raw)) {
+    const [title, description] = erasures[raw]
+    return modal(
+      '<h2 id="modalTitle">' +
+        title +
+        '?</h2><p>' +
+        description +
+        '</p><div class="actions">' +
+        button('privacy', 'Cancel') +
+        button('delete-' + raw, title, 'btn primary') +
+        '</div>',
+    )
+  }
+  if (key === 'delete' && Object.hasOwn(erasures, raw)) {
+    if (raw === 'photos') {
+      clearPhotos(person)
+      person.refreshPhotos?.()
+    } else if (raw === 'profile') {
+      clearProfile(person)
+      draw()
+    } else {
+      clearActivity()
+      if (page === 'me') {
+        renderLikes()
+      } else draw()
+    }
+    toast({ photos: 'Photos removed', profile: 'Profile cleared', activity: 'Activity cleared' }[raw])
+    get('footer [data-action="privacy"]').focus({ preventScroll: true })
+    return
+  }
   if (key === 'info')
     return modal(
-      '<h2 id="modalTitle">Try kinda.</h2><p>Open up to seven fictional cards. Packs arrive at 4:30 PM Central, oldest first. Keep two packs and earn up to one extra like per pack. Undo within 10 seconds. Finish a pack to pass on viewed cards and prioritize unseen cards if out of likes. Change views in Settings or pick interests in Me. Only interest labels go to our server to check for similar hobbies. Your name, bio and pictures stay in this tab. No accounts or messaging. Refresh clears your profile and cards. Reset demo also clears saved settings.</p>' +
+      '<h2 id="modalTitle">Try kinda.</h2><p>Open up to seven fictional cards. Packs arrive at 4:30 PM Central, oldest first. Keep two packs and earn up to one extra like per pack. Undo within 10 seconds. Finish a pack to pass on viewed cards and prioritize unseen cards if out of likes. Change views in Settings or pick interests in Me. Interest labels stay local unless you enable online lookup in Me. Your name, bio and pictures stay in this tab. No accounts or messaging. Refresh clears your profile and cards. Reset demo also clears saved settings.</p>' +
         button('tomorrow', 'Simulate next day', 'btn primary', demo.pending.size ? 'disabled' : '') +
         button('close', 'Close'),
     )
@@ -452,8 +543,7 @@ function run(action) {
     if (page !== 'me') draw()
     else {
       renderUndo()
-      get('#likes').innerHTML = icon('heart') + remaining(state) + ' left'
-      get('#likes').setAttribute('aria-label', remaining(state) + ' likes left')
+      renderLikes()
     }
     return
   }
@@ -462,12 +552,8 @@ function run(action) {
   if (key === 'settings') return settings()
   if (key === 'confirm') {
     applyDisplay(null)
+    clearVisit()
     if (!clearDisplay()) toast('Saved settings could not be cleared.')
-    demo = startDemo()
-    shift = 0
-    syncPack()
-    person = blankProfile()
-    page = 'discover'
   }
   if (['discover', 'matches', 'me'].includes(key)) page = key
   const backs =
@@ -564,5 +650,18 @@ setInterval(() => {
     if (page !== 'me') draw()
   }
 }, 250)
+// Discard private DOM and drafts before a page can enter the browser history cache.
+window.addEventListener('pagehide', () => {
+  if (dialog.open) dialog.close()
+  dialog.replaceChildren()
+  clearVisit()
+  app.replaceChildren()
+})
+window.addEventListener('pageshow', (event) => {
+  if (event.persisted) draw()
+})
+dialog.addEventListener('close', () => {
+  if (!dialog.open) dialog.replaceChildren()
+})
 applyDisplay(loadDisplay())
 draw()
