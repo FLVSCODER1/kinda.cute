@@ -92,7 +92,7 @@ export function mountEditor(root, person) {
   root.innerHTML = `
   <section class="editor">
     <div class="edit-title"><h1>My profile<em>.</em></h1>
-      <button class="btn primary" data-action="grid">See cards ${icon('arrow')}</button>
+      <button class="btn primary" data-action="discover">See cards ${icon('arrow')}</button>
     </div>
     <div class="edit-body">
       <aside>

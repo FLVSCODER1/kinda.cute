@@ -636,15 +636,15 @@ article [data-action^='undo'] {
   font-size: 14px;
 }
 body[data-season='Winter'] .packet {
-  background: linear-gradient(135deg, #185654, #208375);
+  --foil: linear-gradient(135deg, #185654, #208375);
 }
 body[data-season='Valentine'] .packet {
-  background: linear-gradient(135deg, #c60752, #f44168);
+  --foil: linear-gradient(135deg, #c60752, #f44168);
 }
 body[data-season='Halloween'] .packet {
-  background: linear-gradient(135deg, #341042, #ae4d00);
+  --foil: linear-gradient(135deg, #341042, #ae4d00);
 }
 body[data-season='Prom'] .packet,
 body[data-season='Homecoming'] .packet {
-  background: linear-gradient(135deg, #412389, #9851a9);
+  --foil: linear-gradient(135deg, #412389, #9851a9);
 }
