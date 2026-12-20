@@ -6,7 +6,8 @@ export function enrollmentStatus(record, now) {
   if (record.ageVerified !== true || !Number.isInteger(record.ageYears)) return 'unverified'
   if (record.ageYears < 14 || record.ageYears >= 19) return 'age'
   if (record.campus !== 'allen-high') return 'campus'
-  if (record.emailVerified !== true || record.currentStudent !== true) return 'unverified'
+  if (record.emailVerified !== true || record.emailDomain !== 'student.allenisd.org') return 'unverified'
+  if (record.currentStudent !== true) return 'unverified'
   if (record.reviewRequired !== false) return 'hold'
   const { verifiedAt, recheckAt, graduationAt } = record
   if (![verifiedAt, recheckAt, graduationAt].every(Number.isSafeInteger) ||

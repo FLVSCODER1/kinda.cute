@@ -9,7 +9,13 @@ const sources = ['accounts', 'ages', 'roster']
 function fixture() {
   const base = { subject, revision: 'r1', verifiedAt: 10, validUntil: 1000 }
   const rows = {
-    accounts: { ...base, emailVerified: true, suspended: false, reviewRequired: false },
+    accounts: {
+      ...base,
+      emailVerified: true,
+      emailDomain: 'student.allenisd.org',
+      suspended: false,
+      reviewRequired: false,
+    },
     ages: { ...base, ageVerified: true, ageYears: 17 },
     roster: {
       ...base, role: 'student', primaryCampus: 'allen-high', currentStudent: true,
@@ -66,6 +72,14 @@ test('account claims cannot replace age or primary enrollment evidence', async (
   assert.equal(await f.issue(), null)
 })
 
+test('only the exact student email domain passes the account gate', async () => {
+  for (const domain of [undefined, 'allenisd.org', 'student.allenisd.org.evil.example', 'STUDENT.ALLENISD.ORG']) {
+    const f = fixture()
+    f.rows.accounts.emailDomain = domain
+    assert.equal(await f.issue(), null)
+  }
+})
+
 test('the earliest provider, semester or graduation cutoff caps the session', async () => {
   const standard = fixture()
   assert.equal((await standard.issue()).expiresAt, 900)
@@ -77,6 +91,17 @@ test('the earliest provider, semester or graduation cutoff caps the session', as
   const senior = fixture()
   senior.rows.roster.graduationAt = 200
   assert.equal((await senior.issue()).expiresAt, 200)
+})
+
+test('three-month reverification caps every synthetic session', async () => {
+  const f = fixture()
+  f.rows.accounts.validUntil = 10_000_000_000
+  f.rows.ages.validUntil = 10_000_000_000
+  f.rows.roster.validUntil = 10_000_000_000
+  f.rows.roster.semesterEndsAt = 10_000_000_000
+  f.rows.roster.graduationAt = 10_000_000_000
+  const result = await f.provider.lookup(subject)
+  assert.equal(result.record.recheckAt, 10 + 90 * 24 * 60 * 60 * 1000)
 })
 
 test('a changed revision or unavailable upstream revokes an existing session', async () => {
