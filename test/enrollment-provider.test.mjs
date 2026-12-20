@@ -1,3 +1,4 @@
+import { testStore } from '../fixtures/session-store.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createEnrollmentProvider } from '../server/enrollment-provider.mjs'
@@ -21,7 +22,7 @@ function fixture() {
   const proofs = new Set(['synthetic-proof'])
   adapters.accounts.consume = async proof => proofs.delete(proof) ? subject : null
   const provider = createEnrollmentProvider(adapters)
-  const service = createSessionService(provider, () => 100)
+  const service = createSessionService(provider, () => 100, testStore())
   return {
     rows, provider, adapters,
     issue: () => service.issue('synthetic-proof'),

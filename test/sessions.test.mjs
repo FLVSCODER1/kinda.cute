@@ -1,10 +1,14 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { testStore } from '../fixtures/session-store.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createSessionService } from '../server/sessions.mjs'
 
 const start = Date.UTC(2026, 11, 19)
 const subject = 'synthetic-a'
-function fixture(changes = {}) {
+function fixture(changes = {}, store = testStore()) {
   let now = start
   const identity = {
     subject, revision: 'v1',
@@ -20,7 +24,7 @@ function fixture(changes = {}) {
     async consume(proof) { return proofs.delete(proof) ? subject : null },
     async lookup(id) { return id === subject ? structuredClone(identity) : null }
   }
-  const service = createSessionService(provider, () => now)
+  const service = createSessionService(provider, () => now, store)
   return {
     ...service, provider, identity,
     advance(ms) { now += ms },
@@ -81,8 +85,8 @@ test('revocation is idempotent and scoped to a session, a revision change invali
   const a = await f.issue('one')
   const b = await f.issue('two')
   assert.notEqual(a.token, b.token)
-  f.revoke(a.token)
-  f.revoke(a.token)
+  assert.equal(await f.revoke(a.token), true)
+  assert.equal(await f.revoke(a.token), true)
   assert.equal(await f.allowed(a.token), false)
   assert.equal(await f.allowed(b.token), true)
   f.identity.revision = 'v2'
@@ -110,11 +114,82 @@ test('logout and clock changes during lookup cannot restore access', async () =>
     const f = fixture()
     const { token } = await f.issue('one')
     const { promise, resolve } = Promise.withResolvers()
-    f.provider.lookup = () => promise
+    const entered = Promise.withResolvers()
+    f.provider.lookup = () => {
+      entered.resolve()
+      return promise
+    }
     const pending = f.allowed(token)
-    if (event === 'logout') f.revoke(token)
+    await entered.promise
+    if (event === 'logout') await f.revoke(token)
     else f.advance(event === 'expire' ? 900_000 : -1)
     resolve(f.identity)
     assert.equal(await pending, false)
+  }
+})
+
+test('missing storage cannot create an isolated service', () => {
+  assert.throws(() => createSessionService({}, Date.now), /store required/)
+})
+
+test('storage faults deny issue and authorization, and failed logout is observable', async t => {
+  const store = testStore()
+  t.after(() => store.close())
+  const f = fixture({}, store)
+  const { token } = await f.issue('one')
+  store.get = async () => { throw Error('offline') }
+  store.remove = async () => { throw Error('offline') }
+  store.insert = async () => false
+  assert.equal(await f.allowed(token), false)
+  assert.equal(await f.revoke(token), false)
+  assert.equal(await f.issue('two'), null)
+})
+
+function workers(t) {
+  const dir = mkdtempSync(join(tmpdir(), 'synthetic-sessions-'))
+  const stores = []
+  t.after(() => {
+    for (const store of stores) store.close()
+    rmSync(dir, { recursive: true, force: true })
+  })
+  return () => {
+    const store = testStore(join(dir, 'test.sqlite'))
+    stores.push(store)
+    return fixture({}, store)
+  }
+}
+
+test('logout across connections wins during lookup and survives a new worker', async t => {
+  const open = workers(t)
+  const a = open(), b = open()
+  const first = await a.issue('one'), second = await a.issue('two')
+  assert.equal(await b.allowed(first.token), true)
+  const entered = Promise.withResolvers(), resume = Promise.withResolvers()
+  b.provider.lookup = async () => {
+    entered.resolve()
+    await resume.promise
+    return b.identity
+  }
+  const pending = b.allowed(first.token)
+  await entered.promise
+  assert.equal(await a.revoke(first.token), true)
+  resume.resolve()
+  assert.equal(await pending, false)
+  const c = open()
+  assert.equal(await c.allowed(first.token), false)
+  assert.equal(await c.allowed(second.token), true)
+  assert.equal(await c.revoke(first.token), true)
+})
+
+test('expiry, suspension and revision changes invalidate other workers’ stale sessions', async t => {
+  for (const reason of ['expiry', 'suspension', 'revision']) {
+    const open = workers(t)
+    const a = open(), b = open()
+    const { token } = await a.issue('one')
+    if (reason === 'expiry') b.advance(900_000)
+    if (reason === 'suspension') b.identity.record.suspended = true
+    if (reason === 'revision') b.identity.revision = 'v2'
+    assert.equal(await b.allowed(token), false)
+    assert.equal(await a.allowed(token), false)
   }
 })

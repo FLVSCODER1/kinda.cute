@@ -4,6 +4,7 @@ import { enrollmentStatus } from '../src/enrollment.mjs'
 const lifetime = 15 * 60 * 1000
 const digest = token => createHash('sha256').update(token).digest('hex')
 const validText = value => typeof value === 'string' && value.trim().length > 0
+const validToken = token => typeof token === 'string' && /^[A-Za-z0-9_-]{43}$/.test(token)
 
 // The trusted provider consumes a one-use proof, then supplies current enrollment
 // by opaque subject. Never pass browser assertions directly into this boundary.
@@ -14,56 +15,67 @@ async function readIdentity(provider, subject) {
   return identity
 }
 
-// Process-local only. No production provider, HTTP route or shared store yet.
-export function createSessionService(provider, clock = Date.now) {
-  const sessions = new Map()
+function active(session, now) {
+  return Number.isSafeInteger(now) && Number.isSafeInteger(session.issuedAt) &&
+    Number.isSafeInteger(session.expiresAt) && now >= session.issuedAt && now < session.expiresAt &&
+    session.expiresAt - session.issuedAt <= lifetime &&
+    validText(session.subject) && validText(session.revision)
+}
+
+// Storage is mandatory. A private fallback would miss logout on another worker.
+export function createSessionService(provider, clock = Date.now, store) {
+  if (!['insert', 'get', 'remove'].every(method => typeof store?.[method] === 'function')) {
+    throw new TypeError('Session store required')
+  }
 
   async function issue(proof) {
     if (!validText(proof)) return null
-    let identity
     try {
-      identity = await readIdentity(provider, await provider.consume(proof))
+      const identity = await readIdentity(provider, await provider.consume(proof))
+      const now = clock()
+      if (enrollmentStatus(identity?.record, now) !== 'review') return null
+      const { subject, revision, record } = identity
+      const expiresAt = Math.min(now + lifetime, record.recheckAt, record.graduationAt)
+      const token = randomBytes(32).toString('base64url')
+      const session = { subject, revision, issuedAt: now, expiresAt }
+      if (!active(session, now) || await store.insert(digest(token), session) !== true) return null
+      return { token, expiresAt }
     } catch {
       return null
     }
-    const now = clock()
-    if (enrollmentStatus(identity?.record, now) !== 'review') return null
-    for (const [key, session] of sessions) {
-      if (session.expiresAt <= now) sessions.delete(key)
-    }
-    const { subject, revision, record } = identity
-    const expiresAt = Math.min(now + lifetime, record.recheckAt, record.graduationAt)
-    const token = randomBytes(32).toString('base64url')
-    sessions.set(digest(token), { subject, revision, issuedAt: now, expiresAt })
-    return { token, expiresAt }
   }
 
   async function authorize(token, action, owner) {
-    if (typeof token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(token)) return false
-    const key = digest(token)
-    const session = sessions.get(key)
-    if (!session || session.subject !== owner) return false
+    if (!validToken(token) || !validText(owner)) return false
     if (action !== 'draft:read' && action !== 'draft:write') return false
-
-    let identity
+    const key = digest(token)
     try {
-      identity = await readIdentity(provider, session.subject)
+      const session = await store.get(key)
+      if (!session || session.subject !== owner) return false
+      if (active(session, clock())) {
+        const identity = await readIdentity(provider, owner)
+        // Read again after provider I/O. Separate connections return distinct objects.
+        const current = await store.get(key)
+        const now = clock()
+        if (current && active(current, now) && current.subject === owner &&
+            current.revision === session.revision && current.issuedAt === session.issuedAt &&
+            current.expiresAt === session.expiresAt && identity?.revision === current.revision &&
+            enrollmentStatus(identity.record, now) === 'review') return true
+      }
     } catch {
-      // A failed lookup invalidates this session, just like a lost enrollment.
-      identity = null
+      // A failed evidence or storage read must never grant access.
     }
-    // Recheck after the await so logout and expiry win over in-flight lookups.
-    const now = clock()
-    if (sessions.get(key) !== session || now < session.issuedAt || now >= session.expiresAt ||
-        !identity || identity.revision !== session.revision || enrollmentStatus(identity.record, now) !== 'review') {
-      sessions.delete(key)
-      return false
-    }
-    return true
+    await revoke(token)
+    return false
   }
 
-  function revoke(token) {
-    if (typeof token === 'string') sessions.delete(digest(token))
+  async function revoke(token) {
+    if (!validToken(token)) return false
+    try {
+      return await store.remove(digest(token)) === true
+    } catch {
+      return false
+    }
   }
 
   return { issue, authorize, revoke }
