@@ -27,6 +27,8 @@ the short handoff with each PR. Do not put student details or credentials in thi
 - [ ] Add review states. Screen submissions and edits, including profile photos. Require human approval before initial visibility. Never expose contact information in profiles.
 - [ ] Enforce independent age and enrollment checks on the server. Only current Allen High students aged 14–18 qualify. Exclude other campuses, including separate freshman centers. Recheck each semester and on flags. End access on graduation or turning 19, whichever comes first.
 
+- [x] Link the temporary fictional profile gallery from the demo footer. Keep stock portraits separate from the interactive deck.
+
 ## December 25–27 · Discovery
 
 - [ ] Test the eligibility policy on synthetic birthday boundaries, including leap years. Proposed gap is two calendar years plus 60 days for under-18 peers, reduced to one year plus 60 days when either is 18. Resolve adult/minor contact and existing-match birthday transitions in safety review before any live use. Keep unreviewed paths closed.
@@ -62,5 +64,5 @@ Deferred until after the pilot review · subscriptions, additional cosmetics, re
 - Check main, open PRs, current deployments and this checklist. Prioritize unfinished work and avoid duplicate builds. Keep the next task actionable. No separate reporting-only session.
 - Run `node --test` and `node scripts/build.mjs` on Node 24 or later. For a local simulation use `VERCEL_ENV=preview node scripts/build.mjs` then `python3 -m http.server 8080 --bind 127.0.0.1 -d dist`. The static server falls back to exact interest matches. Use Vercel dev or the protected preview for the hobby endpoint. To switch back, rebuild with `VERCEL_ENV=production`.
 - Each PR gets a Vercel preview. Verify the latest commit, tests, intended diff and preview before merging. Confirm main stays healthy and advance the staging branch to tested main by fast-forward only. Never expose preview modules through public routes.
-- **Latest** · In the fictional demo, open Settings from the sliders icon. Switch modes mid-pack and verify reveals and the like count carry over. Drag either way, tap or press Enter to open. Settings reset on refresh. Run `node --test` and `node scripts/build.mjs`. Real signup, matching and messaging remain closed.
+- **Latest** · Sample profiles opens `/samples.html` in a new tab. Remove the page, footer link and style, build entry and gallery tests before student launch. No removal date set. Real signup, matching and messaging remain closed.
 - **Next** · Exercise storage outages and recovery, including failed revocation across restarts. Production storage and verification provider approval remain open. Keep the demo smoke checks and protected enrollment lab separate from account services.

@@ -16,7 +16,8 @@ export async function build(destination, environment) {
     'public/editor.mjs',
     'public/editor.css',
     'public/interests.mjs',
-  'public/pack.mjs',
+    'public/pack.mjs',
+    'public/samples.html',
   ]
   if (environment === 'preview') files.push('preview/index.html', 'preview/lab.mjs', 'src/enrollment.mjs')
   await rm(destination, { recursive: true, force: true })
