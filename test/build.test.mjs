@@ -17,6 +17,7 @@ const publicFiles = [
   'index.html',
   'interests.mjs',
   'pack.mjs',
+  'preferences.mjs',
   'samples.html',
   'samples.mjs',
 ]
@@ -37,8 +38,11 @@ test('public demo survives a rebuild without the protected lab or server files',
       const source = await readFile(join(out, file), 'utf8')
       if (file !== 'samples.mjs')
         assert.equal(source, await readFile(new URL('../public/' + file, import.meta.url), 'utf8'))
-      const visible =
-        file === 'editor.mjs' ? source.replace("fetch('/api/interest-matches',", 'interestRequest(') : source
+      let visible = source
+      if (file === 'editor.mjs')
+        visible = source.replace("fetch('/api/interest-matches',", 'interestRequest(')
+      if (file === 'preferences.mjs')
+        visible = source.replace('() => window.localStorage', '() => displayStore')
       assert.doesNotMatch(
         visible,
         /<form\b|\b(fetch|WebSocket|XMLHttpRequest|sendBeacon|localStorage|sessionStorage)\b|lab\.mjs/i,

@@ -1,3 +1,4 @@
+import { loadDisplay, saveDisplay, clearDisplay } from './preferences.mjs'
 import { sampleCards } from './samples.mjs'
 import { bindWrapper, tear, deal, flip } from './pack.mjs'
 import { blankProfile, mountEditor, connections } from './editor.mjs'
@@ -42,8 +43,16 @@ function toast(message) {
   }, 2200)
 }
 
-let mode = 'pack'
-let reduce = false
+let mode, reduce
+function applyDisplay(display) {
+  mode = display?.mode ?? 'pack'
+  reduce = display?.reduce ?? false
+  document.documentElement.classList.toggle(
+    'dark',
+    display?.dark ?? matchMedia('(prefers-color-scheme: dark)').matches,
+  )
+  document.documentElement.classList.toggle('quiet', reduce)
+}
 const motion = () => !reduce && !matchMedia('(prefers-reduced-motion: reduce)').matches && !!app.animate
 
 function settings() {
@@ -80,7 +89,7 @@ function settings() {
       '<label class="switch">Reduce motion<input type="checkbox" id="reduce" ' +
       (reduce ? 'checked' : '') +
       '></label>' +
-      '<small>Resets on refresh. Your device’s reduced motion preference always takes priority.</small>' +
+      '<small>Done saves these settings in this browser. Your device’s reduced motion preference always takes priority.</small>' +
       button('save', 'Done', 'btn primary') +
       '</section>',
   )
@@ -348,7 +357,13 @@ function draw() {
 }
 
 function modal(content, title = 'modalTitle') {
-  dialog.innerHTML = button('close', icon('close'), 'circle', 'aria-label="Close"') + content
+  dialog.innerHTML =
+    button('close', icon('close'), 'circle', 'aria-label="Close" autofocus') +
+    '<div class="dialog-body" tabindex="0" role="region" aria-labelledby="' +
+    title +
+    '">' +
+    content +
+    '</div>'
   dialog.setAttribute('aria-labelledby', title)
   updateSharedInterests()
   const article = dialog.querySelector('article')
@@ -361,7 +376,7 @@ function modal(content, title = 'modalTitle') {
     if (demo.pending.has(id)) article.append(undoButton(id))
   }
   dialog.showModal()
-  dialog.scrollTop = 0
+  dialog.querySelector('.dialog-body').scrollTop = 0
 }
 
 function run(action) {
@@ -379,16 +394,17 @@ function run(action) {
     return
   }
   if (key === 'save') {
-    const choice = get('input[name="mode"]:checked').value
-    reduce = get('#reduce').checked
-    document.documentElement.classList.toggle('dark', get('#dark').checked)
-    document.documentElement.classList.toggle('quiet', reduce)
+    const display = {
+      mode: dialog.querySelector('input[name="mode"]:checked').value,
+      dark: get('#dark').checked,
+      reduce: get('#reduce').checked,
+    }
+    const changed = display.mode !== mode
+    applyDisplay(display)
     dialog.close()
     dialog.replaceChildren()
-    if (choice !== mode) {
-      mode = choice
-      if (page === 'discover') draw()
-    }
+    if (changed && page === 'discover') draw()
+    if (!saveDisplay(display)) toast('Settings applied for this visit only.')
     get('#settings').focus({ preventScroll: true })
     return
   }
@@ -397,13 +413,13 @@ function run(action) {
   if (key === 'close') return
   if (key === 'info')
     return modal(
-      '<h2 id="modalTitle">Try kinda.</h2><p>Open up to seven fictional cards. Packs arrive at 4:30 PM Central, oldest first. Keep two packs and earn up to one extra like per pack. Undo within 10 seconds. Finish a pack to pass on viewed cards and prioritize unseen cards if out of likes. Change views in Settings or pick interests in Me. Only interest labels go to our server to check for similar hobbies. Your name, bio and pictures stay in this tab. No accounts or messaging. Refresh or reset to start over.</p>' +
+      '<h2 id="modalTitle">Try kinda.</h2><p>Open up to seven fictional cards. Packs arrive at 4:30 PM Central, oldest first. Keep two packs and earn up to one extra like per pack. Undo within 10 seconds. Finish a pack to pass on viewed cards and prioritize unseen cards if out of likes. Change views in Settings or pick interests in Me. Only interest labels go to our server to check for similar hobbies. Your name, bio and pictures stay in this tab. No accounts or messaging. Refresh clears your profile and cards. Reset demo also clears saved settings.</p>' +
         button('tomorrow', 'Simulate next day', 'btn primary', demo.pending.size ? 'disabled' : '') +
         button('close', 'Close'),
     )
   if (key === 'reset')
     return modal(
-      '<h2 id="modalTitle">Reset your demo?</h2><p>This clears your profile and photos and restores all seven cards and four likes.</p><div class="actions">' +
+      '<h2 id="modalTitle">Reset your demo?</h2><p>This clears your profile, photos and saved settings, then restores all seven cards and four likes.</p><div class="actions">' +
         button('close', 'Cancel') +
         button('confirm', 'Reset', 'btn primary') +
         '</div>',
@@ -444,6 +460,8 @@ function run(action) {
   if (key === 'open') return openPack()
   if (key === 'settings') return settings()
   if (key === 'confirm') {
+    applyDisplay(null)
+    if (!clearDisplay()) toast('Saved settings could not be cleared.')
     demo = startDemo()
     shift = 0
     syncPack()
@@ -545,5 +563,5 @@ setInterval(() => {
     if (page !== 'me') draw()
   }
 }, 250)
-if (matchMedia('(prefers-color-scheme: dark)').matches) document.documentElement.classList.add('dark')
+applyDisplay(loadDisplay())
 draw()
