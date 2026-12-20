@@ -15,6 +15,7 @@ const publicFiles = [
   'editor.mjs',
   'index.html',
   'interests.mjs',
+  'pack.mjs',
 ]
 
 test('public demo survives a rebuild without the protected lab or server files', async (t) => {

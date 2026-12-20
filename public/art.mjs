@@ -1,4 +1,5 @@
 const icons = {
+  settings: '<path d="M3 6h3m4 0h11M3 12h11m4 0h3M3 18h5m4 0h9"/><circle cx="8" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="10" cy="18" r="2"/>',
   discover: '<path d="M12 2c0 6-4 10-10 10 6 0 10 4 10 10 0-6 4-10 10-10C16 12 12 8 12 2Z"/>',
   matches: '<path d="M20 15a9 9 0 1 0-15 3L3 22l6-2a9 9 0 0 0 11-5Z"/><path d="M8 11h.2m3.5 0h.2m3.5 0h.2"/>',
   me: '<circle cx="12" cy="7" r="4"/><path d="M4 21a8 7 0 0 1 16 0"/>',

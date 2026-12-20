@@ -1,3 +1,4 @@
+import { bindWrapper, tear, deal, flip } from './pack.mjs'
 import { blankProfile, mountEditor, connections } from './editor.mjs'
 import { icon, portrait } from './art.mjs'
 import { fit, sample } from './customize.mjs'
@@ -40,21 +41,65 @@ function toast(message) {
   }, 2200)
 }
 
-function modes() {
-  return (
-    '<div class="mode" role="group" aria-label="View">' +
-    ['pack', 'swipe', 'grid']
-      .map((mode) =>
-        button(
-          mode,
-          icon(mode) + label(mode),
-          state.mode === mode ? 'selected' : '',
-          'aria-pressed="' + (state.mode === mode) + '"',
-        ),
-      )
-      .join('') +
-    '</div>'
+let mode = 'pack'
+let reduce = false
+const motion = () => !reduce && !matchMedia('(prefers-reduced-motion: reduce)').matches && !!app.animate
+
+function settings() {
+  const descriptions = {
+    pack: 'Tear the wrapper and flip each card.',
+    swipe: 'Review one card at a time.',
+    grid: 'See the whole set at once.',
+  }
+  const choices = Object.entries(descriptions)
+    .map(
+      ([key, description]) =>
+        '<label class="choice">' +
+        icon(key) +
+        '<span><b>' +
+        label(key) +
+        '</b><small>' +
+        description +
+        '</small></span>' +
+        '<input type="radio" name="mode" value="' +
+        key +
+        '" ' +
+        (mode === key ? 'checked' : '') +
+        '></label>',
+    )
+    .join('')
+  modal(
+    '<section class="settings"><h2 id="modalTitle">Settings</h2>' +
+      '<fieldset><legend>Discovery mode</legend>' +
+      choices +
+      '</fieldset>' +
+      '<label class="switch">Dark theme<input type="checkbox" id="dark" ' +
+      (document.documentElement.classList.contains('dark') ? 'checked' : '') +
+      '></label>' +
+      '<label class="switch">Reduce motion<input type="checkbox" id="reduce" ' +
+      (reduce ? 'checked' : '') +
+      '></label>' +
+      '<small>Resets on refresh. Your device’s reduced motion preference always takes priority.</small>' +
+      button('save', 'Done', 'btn primary') +
+      '</section>',
   )
+}
+
+async function openPack(direction = 1, progress = 0) {
+  const packet = get('.packet')
+  if (!packet || opening) return
+  opening = true
+  const origin = packet.getBoundingClientRect()
+  const animate = motion()
+  try {
+    if (animate) await tear(packet, direction, progress)
+  } finally {
+    opening = false
+    state.opened = true
+    draw()
+    if (animate) deal([...app.querySelectorAll('.card')], origin)
+    get('.back')?.focus({ preventScroll: true })
+  }
 }
 
 function rank(i) {
@@ -66,6 +111,7 @@ function rank(i) {
 }
 function syncPack() {
   state = demo.pack
+  state.mode = mode
   ids = demo.ids
   document.body.dataset.season = season(demo.packDay)
 }
@@ -92,8 +138,7 @@ function home() {
     get('#wrapper').innerHTML +
     '<div class="cta">' +
     button('open', 'Open pack ' + icon('arrow'), 'btn primary') +
-    modes() +
-    '</div></section>'
+    '<small class="hint">Tap the pack or drag across the seal</small></div></section>'
   )
 }
 
@@ -207,7 +252,6 @@ function discover() {
   const hidden = (i) => state.mode === 'pack' && !state.seen.includes(i)
   const tools =
     '<div class="tools"><h1>Daily Seven<em>.</em></h1>' +
-    modes() +
     (ids.some(hidden) ? button('all', 'Reveal all', 'btn primary') : '') +
     '</div>'
   const bar =
@@ -227,7 +271,7 @@ function discover() {
           profile(pending[0]) +
           '</div>'
         : '<section class="panel"><h2>That’s the whole pack.</h2>' +
-          button('grid', 'Review cards') +
+          button('settings', 'Change discovery mode') +
           '</section>')
     )
   return (
@@ -249,7 +293,7 @@ function matches() {
       '<section class="panel">' +
       portrait('flower') +
       '<h1>Matches</h1><p>When a sample profile likes you back, you’ll see it here. Open the Daily Seven to try it out.</p>' +
-      button('grid', 'Browse cards', 'btn primary') +
+      button('discover', 'Browse cards', 'btn primary') +
       '</section>'
     )
   return (
@@ -274,12 +318,17 @@ function draw() {
     .join('')
   get('#likes').innerHTML = icon('heart') + (demo.done ? 0 : remaining(state)) + ' left'
   get('#likes').setAttribute('aria-label', (demo.done ? 0 : remaining(state)) + ' likes left')
-  get('#theme').innerHTML = icon(document.documentElement.classList.contains('dark') ? 'sun' : 'moon')
+  get('#settings').innerHTML = icon('settings')
   if (page === 'me') mountEditor(app, person)
   else {
     person.refreshTags = updateSharedInterests
     person.refreshPhotos = person.photoError = undefined
     app.innerHTML = page === 'discover' ? discover() : matches()
+    const packet = get('.packet')
+    if (packet) {
+      packet.querySelector('.count').textContent = ids.length + (ids.length === 1 ? ' CARD' : ' CARDS')
+      bindWrapper(packet, openPack, motion)
+    }
     updateSharedInterests()
   }
 }
@@ -315,12 +364,26 @@ function run(action) {
     cardEl.querySelector('.reaction small').textContent = 'Remove links, contact details and markup.'
     return
   }
+  if (key === 'save') {
+    const choice = get('input[name="mode"]:checked').value
+    reduce = get('#reduce').checked
+    document.documentElement.classList.toggle('dark', get('#dark').checked)
+    document.documentElement.classList.toggle('quiet', reduce)
+    dialog.close()
+    dialog.replaceChildren()
+    if (choice !== mode) {
+      mode = choice
+      if (page === 'discover') draw()
+    }
+    get('#settings').focus({ preventScroll: true })
+    return
+  }
   if (dialog.open) dialog.close()
   dialog.replaceChildren()
   if (key === 'close') return
   if (key === 'info')
     return modal(
-      '<h2 id="modalTitle">Try kinda.</h2><p>Open up to seven fictional cards. Packs arrive at 4:30 PM Central, oldest first. Keep two packs and earn up to one extra like per pack. Undo within 10 seconds. Finish a pack to pass on viewed cards and prioritize unseen cards if out of likes. Try different views or pick interests in Me. Only interest labels go to our server to check for similar hobbies. Your name, bio and pictures stay in this tab. No accounts or messaging. Refresh or reset to start over.</p>' +
+      '<h2 id="modalTitle">Try kinda.</h2><p>Open up to seven fictional cards. Packs arrive at 4:30 PM Central, oldest first. Keep two packs and earn up to one extra like per pack. Undo within 10 seconds. Finish a pack to pass on viewed cards and prioritize unseen cards if out of likes. Change views in Settings or pick interests in Me. Only interest labels go to our server to check for similar hobbies. Your name, bio and pictures stay in this tab. No accounts or messaging. Refresh or reset to start over.</p>' +
         button('tomorrow', 'Simulate next day', 'btn primary', demo.pending.size ? 'disabled' : '') +
         button('close', 'Close'),
     )
@@ -364,26 +427,8 @@ function run(action) {
     return
   }
   if (key === 'profile') return modal(profile(i), 'profileName')
-  if (key === 'open') {
-    opening = true
-    get('.scene').classList.add('opening')
-    setTimeout(
-      () => {
-        opening = false
-        state.opened = true
-        draw()
-        get('.cards').classList.add('dealt')
-        get('.back')?.focus({ preventScroll: true })
-      },
-      matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 380,
-    )
-    return
-  }
-  if (key === 'theme') {
-    document.documentElement.classList.toggle('dark')
-    get('#theme').innerHTML = icon(document.documentElement.classList.contains('dark') ? 'sun' : 'moon')
-    return
-  }
+  if (key === 'open') return openPack()
+  if (key === 'settings') return settings()
   if (key === 'confirm') {
     demo = startDemo()
     shift = 0
@@ -392,11 +437,10 @@ function run(action) {
     page = 'discover'
   }
   if (['discover', 'matches', 'me'].includes(key)) page = key
-  if (['pack', 'swipe', 'grid'].includes(key)) {
-    state.mode = key
-    page = 'discover'
-    if (key !== 'pack') state.opened = true
-  }
+  const backs =
+    (key === 'flip' || key === 'all') && motion()
+      ? [...app.querySelectorAll('.back')].filter((el) => key === 'all' || el.dataset.action === action)
+      : []
   if (key === 'flip') state.seen.push(i)
   if (key === 'all') state.seen = [...ids]
   if (['like', 'pass', 'hide'].includes(key)) {
@@ -405,6 +449,11 @@ function run(action) {
     if (!state.seen.includes(i)) state.seen.push(i)
   }
   draw()
+  backs.forEach((back, index) => {
+    const front = get('[data-action="profile-' + back.dataset.action.split('-')[1] + '"]')
+    if (front) flip(front, back, index)
+  })
+  if (key === 'all') get('.card')?.focus({ preventScroll: true })
   if (before !== page) window.scrollTo(0, 0)
   if (document.activeElement === document.body && focus) {
     get('[data-action="' + (key === 'flip' ? 'profile-' + i : focus) + '"]')?.focus({ preventScroll: true })
@@ -423,7 +472,7 @@ dialog.addEventListener('click', (event) => {
 })
 app.addEventListener('pointerdown', (event) => {
   if (!event.isPrimary || event.button !== 0) return
-  const target = event.target.closest('.packet, .profile')
+  const target = event.target.closest('.profile')
   if (!target || event.target.closest('.profile button, details, textarea, select')) return
   start = { target, x: event.clientX, y: event.clientY }
   target.setPointerCapture(event.pointerId)
@@ -437,8 +486,7 @@ app.addEventListener('pointerup', (event) => {
   start = null
   const dx = event.clientX - x
   if (Math.abs(dx) < 54 || Math.abs(dx) < Math.abs(event.clientY - y) * 1.3) return
-  if (target.classList.contains('packet')) run('open')
-  else run((dx > 0 ? 'like-' : 'pass-') + target.dataset.id)
+  run((dx > 0 ? 'like-' : 'pass-') + target.dataset.id)
 })
 function undoButton(id) {
   const btn = document.createElement('button')

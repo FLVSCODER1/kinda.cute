@@ -34,7 +34,8 @@ the short handoff with each PR. Do not put student details or credentials in thi
 - [x] Demo oldest-first packs at 4:30 PM Central, two slots, four base likes and at most one earned bonus per pack. Include 10-second undo, pass cooldowns, dismissal, element likes with local comments and priority for unseen cards after exhausting likes.
 - [ ] Enforce these pack rules with an authoritative server clock and durable decisions. Schedule eligible incoming likes within two to three packs when feasible. Share one server-side allowance across pack, swipe and grid. Fewer eligible profiles means a smaller pack. Check concurrency and reset boundaries.
 - [x] Demo the pack opening, individual reveals, swipe and grid modes, a shared four-like counter, sample matches and interest editing using fictional cards.
-- [ ] Add a tear-open pack with face-down cards, individual flips, reveal all and reduced motion. Allow card customization. A pass can return after 30 days. Permanent dismissal and blocking must survive refreshes.
+- [x] Demo a draggable tear, face-down deal, individual flips and Reveal all. Move Pack, Swipe and Grid selection to Settings with theme and reduced motion controls.
+- [ ] Allow card customization. A pass can return after 30 days. Permanent dismissal and blocking must survive refreshes.
 
 ## December 28–30 · Conversations
 
@@ -61,5 +62,5 @@ Deferred until after the pilot review · subscriptions, additional cosmetics, re
 - Check main, open PRs, current deployments and this checklist. Prioritize unfinished work and avoid duplicate builds. Keep the next task actionable. No separate reporting-only session.
 - Run `node --test` and `node scripts/build.mjs` on Node 24 or later. For a local simulation use `VERCEL_ENV=preview node scripts/build.mjs` then `python3 -m http.server 8080 --bind 127.0.0.1 -d dist`. The static server falls back to exact interest matches. Use Vercel dev or the protected preview for the hobby endpoint. To switch back, rebuild with `VERCEL_ENV=production`.
 - Each PR gets a Vercel preview. Verify the latest commit, tests, intended diff and preview before merging. Confirm main stays healthy and advance the staging branch to tested main by fast-forward only. Never expose preview modules through public routes.
-- **Latest** · The session service now requires a store. Separate connections to a temporary test database verify logout, expiry, suspension and revision changes. Run `node --test test/sessions.test.mjs test/enrollment-provider.test.mjs`. No live accounts, matching or messaging. The public demo still clears on refresh.
+- **Latest** · In the fictional demo, open Settings from the sliders icon. Switch modes mid-pack and verify reveals and the like count carry over. Drag either way, tap or press Enter to open. Settings reset on refresh. Run `node --test` and `node scripts/build.mjs`. Real signup, matching and messaging remain closed.
 - **Next** · Exercise storage outages and recovery, including failed revocation across restarts. Production storage and verification provider approval remain open. Keep the demo smoke checks and protected enrollment lab separate from account services.

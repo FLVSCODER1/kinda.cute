@@ -38,7 +38,7 @@
       <button class="demo" data-action="info">Demo</button>
       <nav aria-label="Main"></nav>
       <div id="likes"></div>
-      <button class="circle" id="theme" data-action="theme" aria-label="Toggle color theme"></button>
+      <button class="circle" id="settings" data-action="settings" aria-label="Settings" aria-haspopup="dialog" title="Settings"></button>
     </header>
     <main id="app" tabindex="-1"><noscript>Enable JavaScript to try the Daily Seven demo.</noscript></main>
     <footer>
@@ -53,7 +53,9 @@
           <div class="behind purple"><span>♥</span></div>
           <div class="behind yellow"><span>♥</span></div>
           <button class="packet" data-action="open" aria-label="Tear open the Daily Seven">
-            <span class="tear">▸ ┄ ┄ ┄ ┄ ┄ ┄ ┄ ┄ ┄ ┄ ┄ ◂</span>
+            <span class="seal" aria-hidden="true"><span class="tear">◂ ┄ ┄ ┄ ┄ ┄ ┄ ┄ ┄ ┄ ┄ ┄ ▸</span></span>
+            <span class="rip" aria-hidden="true"></span>
+            <span class="sleeve">
             <span class="brand">
               <svg
                 viewBox="0 0 448 126"
@@ -113,7 +115,8 @@
                 </g>
               </svg>
             </span>
-            <span class="series">SERIES 01 <b>✦</b> 7 CARDS</span>
+            <span class="series">SERIES 01 <b>✦</b> <span class="count"></span></span>
+            </span>
           </button>
         </div>
         <svg
