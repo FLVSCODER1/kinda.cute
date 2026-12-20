@@ -13,7 +13,8 @@ the short handoff with each PR. Do not put student details or credentials in thi
 - [x] Define the server identity and data model. Isolate test data from production. Add a test provider, session expiry, revocation and permission tests. Document the smallest required configuration.
 - [x] Compare [provider coverage and school account restrictions](PROVIDERS.md). Integrate separate synthetic sources for identity, age and current primary campus into the session checks.
 - [ ] Confirm permitted use and test an authorized provider for ages 14–18, current campus, semester renewal, graduation and revocation. District email alone is insufficient.
-- [ ] Replace the process-local session store with shared storage and test revocation across instances before exposing any account route.
+- [x] Require an explicit session store and test revocation during an in-flight lookup, expiry and loss of eligibility across independent SQLite connections with synthetic data.
+- [ ] Validate durable shared storage across actual server instances before exposing any account route. Local SQLite is a test fixture only.
 - [ ] Prove the chosen provider flow with test credentials. Keep verification documents out of app storage. Establish retention, deletion, appeal and incident procedures.
 
 ## December 22–24 · Onboarding
@@ -60,5 +61,5 @@ Deferred until after the pilot review · subscriptions, additional cosmetics, re
 - Check main, open PRs, current deployments and this checklist. Prioritize unfinished work and avoid duplicate builds. Keep the next task actionable. No separate reporting-only session.
 - Run `node --test` and `node scripts/build.mjs` on Node 24 or later. For a local simulation use `VERCEL_ENV=preview node scripts/build.mjs` then `python3 -m http.server 8080 --bind 127.0.0.1 -d dist`. The static server falls back to exact interest matches. Use Vercel dev or the protected preview for the hobby endpoint. To switch back, rebuild with `VERCEL_ENV=production`.
 - Each PR gets a Vercel preview. Verify the latest commit, tests, intended diff and preview before merging. Confirm main stays healthy and advance the staging branch to tested main by fast-forward only. Never expose preview modules through public routes.
-- **Latest** · Try Me → Card studio and Photo review simulator. Use Demo → Simulate next day, then Finish pack. The initial seven are fixed. Future packs rank fictional cards by interests, stated preferences and in-tab like/pass history. Refresh clears everything. Only hobby labels reach the server. Sample comments have basic contact checks only. Verification, solo photo checks, moderation and access controls remain launch blockers. No live signup, matching or chat.
-- **Next** · Add shared session storage and cross-instance revocation tests with isolated fixtures. Keep the demo working and smoke-test its visible controls on each release. Production provider approval and shared storage remain open.
+- **Latest** · The session service now requires a store. Separate connections to a temporary test database verify logout, expiry, suspension and revision changes. Run `node --test test/sessions.test.mjs test/enrollment-provider.test.mjs`. No live accounts, matching or messaging. The public demo still clears on refresh.
+- **Next** · Exercise storage outages and recovery, including failed revocation across restarts. Production storage and verification provider approval remain open. Keep the demo smoke checks and protected enrollment lab separate from account services.

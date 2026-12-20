@@ -1,6 +1,6 @@
 # Prelaunch sessions
 
-Run `node --test test/sessions.test.mjs` on Node 24+. No environment variables, accounts, live provider or network are required. The provider fixture only exists under `test/`. Both Vercel builds omit the fixture and the server module. There is no sign-in endpoint.
+Run `node --test test/sessions.test.mjs` on Node 24+. No environment variables, accounts, live provider or network are required. The provider fixtures live under `test/` and the SQLite fixture under `fixtures/`. Both static builds omit the fixtures and the session module. There is no sign-in endpoint.
 
 ## Provider contract
 
@@ -16,4 +16,8 @@ A session keeps the token digest, subject, revision, issue time and absolute exp
 
 Only `draft:read` and `draft:write` are supported. The caller must use the stored owner of the target draft and enforce that owner in the data operation. No permissions exist for signup, discovery, messages, or moderation. A successful enrollment check still requires profile review.
 
-The in-memory store is for isolated tests. Restarts lose sessions and instances share no state. Before live use, provide atomic shared expiry and revocation, protected cookie transport, request forgery defenses and rate limits. Keep raw proofs, tokens, verification documents and identity records out of logs.
+The service requires an explicit store. Its operations may return promises. Insert must create a new digest only and acknowledge the write with true. Reads must return the latest committed record or no record. Removal must be idempotent and confirm absence with true. Await logout and check its result. A false result means revocation was not confirmed. Reads and issuance fail closed on storage errors. An outage can prevent deletion, so a rejected request alone does not prove permanent revocation.
+
+The SQLite fixture uses isolated memory databases or separate connections to a temporary file for shared-state tests. A file on a single host cannot coordinate separate Vercel instances. No production database is configured. The last session read checks for logout during provider lookup. A future protected write must still enforce its own authorization atomically with the data change.
+
+Before live use, verify durable revocation and expiry across instances, protected cookie transport, request forgery defenses and rate limits. Keep raw proofs, tokens, verification documents and identity records out of logs.
