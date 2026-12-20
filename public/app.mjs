@@ -1,3 +1,4 @@
+import { sampleCards } from './samples.mjs'
 import { bindWrapper, tear, deal, flip } from './pack.mjs'
 import { blankProfile, mountEditor, connections } from './editor.mjs'
 import { icon, portrait } from './art.mjs'
@@ -142,6 +143,11 @@ function home() {
   )
 }
 
+function cover(name, shape) {
+  const photo = sampleCards.get(name)?.cover
+  return photo ? '<span class="stock">' + photo + '<small>Stock photo</small></span>' : portrait(shape)
+}
+
 function card(i, hidden = false) {
   const [name, , , , color, shape] = profiles[i]
   const selection = state.choices[i]
@@ -150,7 +156,7 @@ function card(i, hidden = false) {
     (hidden ? 'flip' : 'profile') + '-' + i,
     hidden
       ? '<small>0' + (ids.indexOf(i) + 1) + '</small>' + get('.word').innerHTML
-      : portrait(shape) +
+      : cover(name, shape) +
           '<b>' +
           name +
           '</b><span>' +
@@ -179,6 +185,7 @@ function profile(i) {
   const [name, a, b, prompt, color, shape] = profiles[i]
   if (!state.viewed.includes(i) && ids.includes(i)) state.viewed.push(i)
   const action = demo.likes.has(i) ? 'like' : state.choices[i]
+  const mock = sampleCards.get(name)
   const goal = sample(i).goal
   const reaction = demo.likes.get(i)
   const detail = mutual.has(i) && reaction?.target ? '<p class="reply"></p>' : ''
@@ -203,24 +210,29 @@ function profile(i) {
     '"><div class="pic" style="--tint:' +
     color +
     '">' +
-    portrait(shape) +
-    '</div>' +
-    '<h2 id="profileName">' +
+    cover(name, shape) +
+    '</div><h2 id="profileName">' +
     name +
-    ', ' +
-    sample(i).age +
-    '</h2><details class="verify"><summary>✓ Demo badge</summary>Sample checks only · enrollment, age and photo. No real person was verified.</details><div class="inline">' +
+    (mock
+      ? '</h2><small>Fictional profile · Stock photos</small>'
+      : ', ' +
+        sample(i).age +
+        '</h2><details class="verify"><summary>✓ Demo badge</summary>Sample checks only · enrollment, age and photo. No real person was verified.</details>') +
+    '<div class="inline">' +
     [a, b].map((t) => '<span class="pill">' + t + '</span>').join('') +
     '</div>' +
     '<small>' +
     goal +
-    '</small><p>Usually up for ' +
-    a.toLowerCase() +
-    ' and ' +
-    b.toLowerCase() +
-    '.</p><small>One thing about me…</small><p>' +
-    prompt +
-    '</p>' +
+    '</small>' +
+    (mock
+      ? '<section class="story">' + mock.story + '</section>'
+      : '<p>Usually up for ' +
+        a.toLowerCase() +
+        ' and ' +
+        b.toLowerCase() +
+        '.</p><small>One thing about me…</small><p>' +
+        prompt +
+        '</p>') +
     '<strong class="overlap" hidden></strong>' +
     detail +
     extras +
@@ -298,7 +310,9 @@ function matches() {
     )
   return (
     '<div class="panel"><h1>Matches</h1><p>These are simulated matches. Messaging is off.</p><div class="actions">' +
-    matched.map((i) => button('profile-' + i, portrait(profiles[i][5]) + profiles[i][0], 'match')) +
+    matched.map((i) =>
+      button('profile-' + i, cover(profiles[i][0], profiles[i][5]) + profiles[i][0], 'match'),
+    ) +
     '</div></div>'
   )
 }

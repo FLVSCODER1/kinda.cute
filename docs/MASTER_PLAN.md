@@ -27,7 +27,7 @@ the short handoff with each PR. Do not put student details or credentials in thi
 - [ ] Add review states. Screen submissions and edits, including profile photos. Require human approval before initial visibility. Never expose contact information in profiles.
 - [ ] Enforce independent age and enrollment checks on the server. Only current Allen High students aged 14–18 qualify. Exclude other campuses, including separate freshman centers. Recheck each semester and on flags. End access on graduation or turning 19, whichever comes first.
 
-- [x] Link the temporary fictional profile gallery from the demo footer. Keep stock portraits separate from the interactive deck.
+- [x] Link the temporary fictional profile gallery from the demo footer. Show the same three labeled, age-free photo profiles in the first demo pack, Grid and Swipe.
 
 ## December 25–27 · Discovery
 
@@ -64,5 +64,5 @@ Deferred until after the pilot review · subscriptions, additional cosmetics, re
 - Check main, open PRs, current deployments and this checklist. Prioritize unfinished work and avoid duplicate builds. Keep the next task actionable. No separate reporting-only session.
 - Run `node --test` and `node scripts/build.mjs` on Node 24 or later. For a local simulation use `VERCEL_ENV=preview node scripts/build.mjs` then `python3 -m http.server 8080 --bind 127.0.0.1 -d dist`. The static server falls back to exact interest matches. Use Vercel dev or the protected preview for the hobby endpoint. To switch back, rebuild with `VERCEL_ENV=production`.
 - Each PR gets a Vercel preview. Verify the latest commit, tests, intended diff and preview before merging. Confirm main stays healthy and advance the staging branch to tested main by fast-forward only. Never expose preview modules through public routes.
-- **Latest** · Sample profiles opens `/samples.html` in a new tab. Remove the page, footer link and style, build entry and gallery tests before student launch. No removal date set. Real signup, matching and messaging remain closed.
+- **Latest** · Open the pack and reveal Mia, Eli and Jules. Check two photos and three answers each. The build generates `samples.mjs` from the gallery. Remove the sample integration and gallery before student launch. Real signup, matching and messaging remain closed.
 - **Next** · Exercise storage outages and recovery, including failed revocation across restarts. Production storage and verification provider approval remain open. Keep the demo smoke checks and protected enrollment lab separate from account services.

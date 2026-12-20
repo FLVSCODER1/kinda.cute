@@ -980,3 +980,68 @@ dialog::backdrop {
 .quiet .packet:hover {
   transform: none;
 }
+
+.stock {
+  display: block;
+  position: relative;
+  border-radius: 16px;
+  overflow: hidden;
+}
+.stock img,
+.story img {
+  display: block;
+  width: 100%;
+  object-fit: cover;
+  object-position: 50% 32%;
+  aspect-ratio: 1.2;
+}
+.stock small {
+  position: absolute;
+  left: 10px;
+  top: 10px;
+  background: #25121ec9;
+  padding: 4px 8px;
+  color: white;
+  border-radius: 18px;
+  font: 700 10px system-ui;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.card .stock {
+  width: 86%;
+  margin-bottom: 4cqw;
+  border-radius: 7cqw;
+}
+.card .stock img {
+  aspect-ratio: 1.14;
+}
+.card .stock small,
+.match .stock small {
+  top: auto;
+  bottom: 6px;
+  left: 6px;
+  padding: 3px 5px;
+  font-size: 8px;
+}
+.match .stock {
+  margin-bottom: 5px;
+}
+.story {
+  display: grid;
+  gap: 10px;
+  text-align: left;
+  line-height: 1.4;
+}
+.story h3 {
+  font-size: 15px;
+  color: var(--accent);
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+  margin: 6px 0 0;
+}
+.story img {
+  aspect-ratio: 2;
+  object-position: center;
+  border-radius: 15px;
+  margin-top: 6px;
+}
