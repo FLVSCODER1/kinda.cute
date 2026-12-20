@@ -567,8 +567,27 @@ dialog {
   width: min(430px, 94vw);
   text-align: center;
   max-height: 90svh;
-  padding: 26px;
+  max-height: 90dvh;
+  overflow: hidden;
+  padding: 14px 0 0;
   box-shadow: 0 8px 38px #35152b24;
+}
+dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+html:has(dialog[open]) {
+  overflow: hidden;
+}
+.dialog-body {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 8px clamp(16px, 5vw, 26px) 26px;
+  scroll-padding-block: 10px;
+}
+.dialog-body:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -4px;
 }
 dialog .profile {
   background: none;
@@ -576,8 +595,10 @@ dialog .profile {
   border: 0;
 }
 dialog .circle {
-  margin-left: auto;
-  margin-bottom: 8px;
+  margin: 0 16px 0 auto;
+  flex: none;
+  width: 44px;
+  height: 44px;
 }
 dialog p,
 .panel p {

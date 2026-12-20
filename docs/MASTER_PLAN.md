@@ -20,6 +20,8 @@ the short handoff with each PR. Do not put student details or credentials in thi
 ## December 22–24 · Onboarding
 
 - [x] Add responsive Discover, Matches and Me navigation, light and dark themes, rounded type and cherry accents.
+- [x] Save mode, theme and reduced motion only in this browser. Support blocked storage and clear the display key on Reset demo.
+- [x] Keep Close visible when scrolling profiles and other dialogs. Check keyboard scrolling, Escape and return focus on short screens.
 - [x] Demo the Me editor with in-tab photos, bio, custom and suggested interests. Preserve display labels and compare private hobby keys against fictional cards on the server.
 - [x] Simulate card themes, one to five prompts, two intentions, optional religion with independent display controls, three private filters and seven compatibility questions. Show specific shared reasons only.
 - [x] Simulate the two-photo minimum, solo cover guidance, cover recheck and secondary photo review in the tab. Sample badges describe enrollment, age and photo checks. No identity evidence or actual approval.
@@ -64,5 +66,5 @@ Deferred until after the pilot review · subscriptions, additional cosmetics, re
 - Check main, open PRs, current deployments and this checklist. Prioritize unfinished work and avoid duplicate builds. Keep the next task actionable. No separate reporting-only session.
 - Run `node --test` and `node scripts/build.mjs` on Node 24 or later. For a local simulation use `VERCEL_ENV=preview node scripts/build.mjs` then `python3 -m http.server 8080 --bind 127.0.0.1 -d dist`. The static server falls back to exact interest matches. Use Vercel dev or the protected preview for the hobby endpoint. To switch back, rebuild with `VERCEL_ENV=production`.
 - Each PR gets a Vercel preview. Verify the latest commit, tests, intended diff and preview before merging. Confirm main stays healthy and advance the staging branch to tested main by fast-forward only. Never expose preview modules through public routes.
-- **Latest** · Open the pack and reveal Mia, Eli and Jules. Check two photos and three answers each. The build generates `samples.mjs` from the gallery. Remove the sample integration and gallery before student launch. Real signup, matching and messaging remain closed.
+- **Latest** · Save Grid, dark theme and reduced motion, reload and open Mia. Scroll to the end, close and check focus. Reset demo clears the saved settings. Profiles and decisions still reset on refresh. Remove the sample gallery and photo integration before student launch. Real signup, matching and messaging remain closed.
 - **Next** · Exercise storage outages and recovery, including failed revocation across restarts. Production storage and verification provider approval remain open. Keep the demo smoke checks and protected enrollment lab separate from account services.
