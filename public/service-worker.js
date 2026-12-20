@@ -1,0 +1,68 @@
+const CACHE = 'kinda-app-shell-v1'
+const PREVIEW_ASSETS = []
+const SHELL = [
+  '/',
+  '/index.html',
+  '/app.css',
+  '/app.mjs',
+  '/manifest.webmanifest',
+  '/app-icon.svg',
+  '/app-icon-192.png',
+  '/app-icon-512.png',
+  ...PREVIEW_ASSETS,
+]
+const NAVIGATION_PAGES = new Set(['/', '/index.html', '/samples.html'])
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(SHELL)))
+})
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches
+      .keys()
+      .then((keys) =>
+        Promise.all(
+          keys
+            .filter((key) => key.startsWith('kinda-app-shell-') && key !== CACHE)
+            .map((key) => caches.delete(key)),
+        ),
+      )
+      .then(() => self.clients.claim()),
+  )
+})
+
+self.addEventListener('fetch', (event) => {
+  const { request } = event
+  const url = new URL(request.url)
+  if (
+    request.method !== 'GET' ||
+    url.origin !== self.location.origin ||
+    url.pathname.startsWith('/api/')
+  )
+    return
+
+  if (request.mode === 'navigate') {
+    if (!NAVIGATION_PAGES.has(url.pathname)) return
+    event.respondWith(
+      fetch(request).catch(() =>
+        caches.match(request).then((response) => response || caches.match('/index.html')),
+      ),
+    )
+    return
+  }
+
+  if (!SHELL.includes(url.pathname)) return
+  event.respondWith(
+    caches.match(request).then((cached) => {
+      if (cached) return cached
+      return fetch(request).then((response) => {
+        if (response.ok && response.type === 'basic') {
+          const copy = response.clone()
+          caches.open(CACHE).then((cache) => cache.put(request, copy))
+        }
+        return response
+      })
+    }),
+  )
+})

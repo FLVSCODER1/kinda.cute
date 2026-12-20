@@ -33,6 +33,7 @@ let page = 'discover'
 let opening = false
 let toastTimer
 let start
+let installPrompt
 const button = (action, text, cls = 'btn', attrs = '') =>
   '<button data-action="' + action + '" class="' + cls + '" ' + attrs + '>' + text + '</button>'
 
@@ -144,15 +145,15 @@ function home() {
     (demo.day > demo.packDay ? '1 more pack waiting · ' : '') +
     date +
     (edition ? ' · ' + edition + ' edition' : '') +
-    '</div><h1>The Daily <br>Seven<em>.</em></h1><p>' +
+    '</div><h1>Your Daily Seven<em>.</em></h1><p>' +
     ids.length +
-    ' cards. ' +
+    ' profiles · ' +
     remaining(state) +
-    ' likes. Maybe something.</p></div>' +
+    ' likes</p></div>' +
     get('#wrapper').innerHTML +
     '<div class="cta">' +
-    button('open', 'Open pack ' + icon('arrow'), 'btn primary') +
-    '<small class="hint">Tap the pack or drag across the seal</small></div></section>'
+    button('open', 'Open today’s pack ' + icon('arrow'), 'btn primary') +
+    '<small class="hint">Tap to open</small></div></section>'
   )
 }
 
@@ -419,9 +420,29 @@ function privacy() {
         .map(([key, [title]]) => button('erase-' + key, title, 'data-option'))
         .join('') +
       '<small>Reset demo also removes saved display settings. Clearing local data cannot recall labels already sent for online lookup.</small>' +
+      '<a class="data-option" href="/samples.html" target="_blank" rel="noopener">View sample profiles</a>' +
       button('reset', 'Reset demo', 'btn primary') +
       '</section>',
   )
+}
+
+async function installApp() {
+  if (!installPrompt) {
+    toast('Use your browser menu to add kinda. to your home screen.')
+    return
+  }
+  const prompt = installPrompt
+  installPrompt = null
+  get('#install').hidden = true
+  try {
+    await prompt.prompt()
+    const choice = await prompt.userChoice
+    if (choice?.outcome === 'accepted') toast('kinda. added to your home screen')
+    else get('#install').hidden = false
+  } catch {
+    get('#install').hidden = false
+    toast('Could not open the install prompt. Try your browser menu instead.')
+  }
 }
 
 function clearActivity() {
@@ -505,7 +526,7 @@ function run(action) {
   }
   if (key === 'info')
     return modal(
-      '<h2 id="modalTitle">Try kinda.</h2><p>Open up to seven fictional cards. Packs arrive at 4:30 PM Central, oldest first. Keep two packs and earn up to one extra like per pack. Undo within 10 seconds. Finish a pack to pass on viewed cards and prioritize unseen cards if out of likes. Change views in Settings or pick interests in Me. Interest labels stay local unless you enable online lookup in Me. Your name, bio and pictures stay in this tab. No accounts or messaging. Refresh clears your profile and cards. Reset demo also clears saved settings.</p>' +
+      '<h2 id="modalTitle">Try kinda.</h2><p>Open up to seven fictional cards. Packs arrive at 4:30 PM Central, oldest first. Keep two packs and earn up to one extra like per pack. Undo within 10 seconds. Finish a pack to pass on viewed cards and prioritize unseen cards if out of likes. Change views in Settings or pick interests in Me. Interest labels stay local unless you enable online lookup in Me. Your name, bio and pictures stay in this tab. No accounts or messaging. Refresh clears your profile and cards. Reset demo also clears saved settings.</p><p>Install kinda. from your browser menu to add it to your home screen. The demo shell stays available offline; profiles and activity are not saved offline.</p>' +
         button('tomorrow', 'Simulate next day', 'btn primary', demo.pending.size ? 'disabled' : '') +
         button('close', 'Close'),
     )
@@ -549,6 +570,7 @@ function run(action) {
   }
   if (key === 'profile') return modal(profile(i), 'profileName')
   if (key === 'open') return openPack()
+  if (key === 'install') return installApp()
   if (key === 'settings') return settings()
   if (key === 'confirm') {
     applyDisplay(null)
@@ -663,5 +685,20 @@ window.addEventListener('pageshow', (event) => {
 dialog.addEventListener('close', () => {
   if (!dialog.open) dialog.replaceChildren()
 })
+window.addEventListener('beforeinstallprompt', (event) => {
+  event.preventDefault()
+  installPrompt = event
+  get('#install').hidden = false
+})
+window.addEventListener('appinstalled', () => {
+  installPrompt = null
+  get('#install').hidden = true
+  toast('kinda. added to your home screen')
+})
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker
+    .register('/service-worker.js', { scope: '/' })
+    .catch(() => toast('Offline app setup failed. The demo still works while online.'))
+}
 applyDisplay(loadDisplay())
 draw()

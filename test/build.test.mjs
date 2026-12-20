@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { roster, startDemo } from '../public/deck.mjs'
 import { build } from '../scripts/build.mjs'
 
-const publicFiles = [
+const demoFiles = [
   'app.css',
   'app.mjs',
   'art.mjs',
@@ -22,35 +22,76 @@ const publicFiles = [
   'samples.html',
   'samples.mjs',
 ]
+const appFiles = [
+  'app.css',
+  'app-icon-192.png',
+  'app-icon-512.png',
+  'app-icon.svg',
+  'app.mjs',
+  'index.html',
+  'manifest.webmanifest',
+  'service-worker.js',
+]
 
-test('public demo survives a rebuild without the protected lab or server files', async (t) => {
+test('public build is a closed app shell; synthetic demo stays in protected previews', async (t) => {
   const out = await mkdtemp(join(tmpdir(), 'kinda-test-'))
   t.after(() => rm(out, { recursive: true, force: true }))
   for (const environment of ['production', undefined, 'development', 'Preview']) {
     await build(out, 'preview')
     assert.deepEqual(
       (await readdir(out)).sort(),
-      [...publicFiles, 'enrollment.mjs', 'lab.html', 'lab.mjs'].sort(),
+      [
+        ...demoFiles,
+        'app-icon-192.png',
+        'app-icon-512.png',
+        'app-icon.svg',
+        'manifest.webmanifest',
+        'service-worker.js',
+        'enrollment.mjs',
+        'lab.html',
+        'lab.mjs',
+      ].sort(),
     )
     assert.match(await readFile(join(out, 'lab.html'), 'utf8'), /lab\.mjs/)
     await build(out, environment)
-    assert.deepEqual((await readdir(out)).sort(), publicFiles)
-    for (const file of publicFiles) {
+    assert.deepEqual((await readdir(out)).sort(), [...appFiles].sort())
+    assert.match(await readFile(join(out, 'index.html'), 'utf8'), /Sign-up is closed/)
+    assert.doesNotMatch(await readFile(join(out, 'index.html'), 'utf8'), /Daily Seven|fictional profile/i)
+    const manifest = JSON.parse(await readFile(join(out, 'manifest.webmanifest'), 'utf8'))
+    assert.equal(manifest.display, 'standalone')
+    assert.doesNotMatch(manifest.description, /demo|fictional/i)
+    assert.ok(manifest.icons.some((icon) => icon.src === '/app-icon.svg'))
+    assert.ok(manifest.icons.some((icon) => icon.src === '/app-icon-192.png' && icon.sizes === '192x192'))
+    assert.ok(manifest.icons.some((icon) => icon.src === '/app-icon-512.png' && icon.sizes === '512x512'))
+    for (const size of [192, 512]) {
+      const icon = await readFile(join(out, `app-icon-${size}.png`))
+      assert.equal(icon.subarray(0, 8).toString('hex'), '89504e470d0a1a0a')
+      assert.equal(icon.readUInt32BE(16), size)
+      assert.equal(icon.readUInt32BE(20), size)
+    }
+    const worker = await readFile(join(out, 'service-worker.js'), 'utf8')
+    assert.doesNotMatch(worker, /samples\.mjs|deck\.mjs/)
+    assert.ok(worker.includes("url.pathname.startsWith('/api/')"))
+    for (const file of appFiles) {
       const source = await readFile(join(out, file), 'utf8')
-      if (file !== 'samples.mjs')
-        assert.equal(source, await readFile(new URL('../public/' + file, import.meta.url), 'utf8'))
-      let visible = source
-      if (file === 'editor.mjs')
-        visible = source.replace("fetch('/api/interest-matches',", 'interestRequest(')
-      if (file === 'preferences.mjs')
-        visible = source.replace('() => window.localStorage', '() => displayStore')
-      assert.doesNotMatch(
-        visible,
-        /<form\b|\b(fetch|WebSocket|XMLHttpRequest|sendBeacon|localStorage|sessionStorage)\b|lab\.mjs/i,
-      )
+      if (file === 'index.html') assert.equal(source, await readFile(new URL('../public/closed.html', import.meta.url), 'utf8'))
+      if (file === 'app.css') assert.equal(source, await readFile(new URL('../public/closed.css', import.meta.url), 'utf8'))
+      if (file === 'app.mjs') assert.equal(source, await readFile(new URL('../public/closed.mjs', import.meta.url), 'utf8'))
+      assert.doesNotMatch(source, /<form\b|lab\.mjs|localStorage|sessionStorage/i)
     }
     assert.match(await readFile(join(out, 'index.html'), 'utf8'), /src="\/app\.mjs"/)
   }
+})
+
+test('preview app shell caches only its static bundle and never intercepts APIs', async (t) => {
+  const out = await mkdtemp(join(tmpdir(), 'kinda-pwa-preview-'))
+  t.after(() => rm(out, { recursive: true, force: true }))
+  await build(out, 'preview')
+  const worker = await readFile(join(out, 'service-worker.js'), 'utf8')
+  assert.match(worker, /\/deck\.mjs/)
+  assert.ok(worker.includes("url.pathname.startsWith('/api/')"))
+  assert.match(worker, /request\.method !== 'GET'/)
+  assert.match(worker, /url\.origin !== self\.location\.origin/)
 })
 
 test('temporary gallery labels stock models and opens without replacing the demo', async () => {
@@ -68,7 +109,7 @@ test('temporary gallery labels stock models and opens without replacing the demo
 test('the first demo pack uses all three gallery stories without changing the other four cards', async (t) => {
   const out = await mkdtemp(join(tmpdir(), 'kinda-cards-'))
   t.after(() => rm(out, { recursive: true, force: true }))
-  await build(out, 'production')
+  await build(out, 'preview')
   const { sampleCards } = await import(join(out, 'samples.mjs'))
   const names = startDemo(10).ids.map((id) => roster[id][0])
   assert.equal(names.length, 7)

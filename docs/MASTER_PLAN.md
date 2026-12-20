@@ -2,7 +2,7 @@
 
 **Target**  January 7, 2027 · **State**  Prelaunch · **Scope**  Allen High School only
 
-Production serves the interactive fictional Daily Seven demo. Keep the enrollment lab at `/lab.html` on protected previews only. No real student access.
+Production serves a closed, installable mobile app shell. Keep the fictional Daily Seven demo and enrollment lab on protected previews only. No real student access.
 Check boxes only for completed, tested work. Keep product decisions here and update
 the short handoff with each PR. Do not put student details or credentials in this public repository.
 
@@ -79,4 +79,4 @@ Deferred until after the pilot review · subscriptions, additional cosmetics, re
 - Run `node --test` and `node scripts/build.mjs` on Node 24 or later. For a local simulation use `VERCEL_ENV=preview node scripts/build.mjs` then `python3 -m http.server 8080 --bind 127.0.0.1 -d dist`. The static server falls back to exact interest matches. Use Vercel dev or the protected preview for the hobby endpoint. To switch back, rebuild with `VERCEL_ENV=production`.
 - Each PR gets a Vercel preview. Verify the latest commit, tests, intended diff and preview before merging. Confirm main stays healthy and advance the staging branch to tested main by fast-forward only. Never expose preview modules through public routes.
 - **Latest** · Run `node --test test/sessions.test.mjs` for subject erasure, access races, isolation and cleanup retries. No project drains listed on Dec 20. Team retention remains unverified. No live routes or workers.
-- **Next** · Verify log and trace retention before persistent student data. Exercise deletion and restoration on isolated workers after storage approval. Independently check anonymous API abuse limits. Provider authorization, privacy and moderation review remain open. Remove stock demo before launch.
+- **Next** · Verify log and trace retention before persistent student data. Exercise deletion and restoration on isolated workers after storage approval. Independently check anonymous API abuse limits. Provider authorization, privacy and moderation review remain open. Replace the closed shell only after every release gate is evidenced.
