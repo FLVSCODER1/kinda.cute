@@ -1,0 +1,11 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Account, verification, profile, moderation and operational records are
+    // read and written only by trusted server APIs using Firebase Admin.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

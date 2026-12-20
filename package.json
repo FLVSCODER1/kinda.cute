@@ -1,0 +1,15 @@
+{
+  "name": "kinda-cute-backend",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "test": "node --test",
+    "build": "node scripts/build.mjs"
+  },
+  "dependencies": {
+    "firebase-admin": "14.7.0"
+  }
+}

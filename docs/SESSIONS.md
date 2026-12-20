@@ -1,6 +1,6 @@
 # Prelaunch sessions
 
-Run `node --test test/sessions.test.mjs` on Node 24+. No environment variables, accounts, live provider or network are required. The provider fixtures live under `test/` and the SQLite fixtures and logout worker under `fixtures/`. Both static builds omit the fixtures and the session module. There is no sign-in endpoint.
+Run `node --test test/sessions.test.mjs` on Node 24+. No environment variables, accounts, live provider or network are required. The provider fixtures live under `test/` and the SQLite fixtures and logout worker under `fixtures/`. Static builds omit the fixtures and session module. The Firebase profile API is a separate, closed backend foundation (`KINDA_BACKEND_ENABLED` defaults off); it does not yet issue these sessions or provide sign-in.
 
 ## Provider contract
 
@@ -14,7 +14,7 @@ Inject one trusted provider per service. The server selects it. The browser cann
 
 A session keeps the token digest, subject, revision, issue time and absolute expiry. The service returns the opaque token only at issuance. The provisional lifetime is 15 minutes, capped by recheck and graduation. There is no sliding renewal. Revoking a token ends that session. The service checks current evidence again during authorization.
 
-Only `draft:read` and `draft:write` are supported. The caller must use the stored owner of the target draft and enforce that owner in the data operation. No permissions exist for signup, discovery, messages, or moderation. A successful enrollment check still requires profile review.
+The synthetic session service supports only `draft:read` and `draft:write`. The Firebase profile endpoint separately saves an owner-scoped draft after current Firebase account and server-written age eligibility checks. No permissions exist for signup, discovery, matches, messages, or moderation. A successful account check still requires profile review before any visibility.
 
 ## Storage contract and recovery
 
