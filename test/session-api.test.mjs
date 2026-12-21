@@ -102,12 +102,24 @@ test('sign-in only returns an ID token after Firebase confirms the exact verifie
   const handler = createHandler({
     fetchRequest: async (url, options) => {
       calls.push({ url, options })
+      if (url.includes('accounts:lookup')) {
+        return {
+          ok: true,
+          async json() {
+            return {
+              users: [{
+                email: 'student@student.allenisd.org',
+                emailVerified: true,
+              }],
+            }
+          },
+        }
+      }
       return {
         ok: true,
         async json() {
           return {
             email: 'student@student.allenisd.org',
-            emailVerified: true,
             idToken: 'synthetic-firebase-id-token',
             refreshToken: 'must-not-be-returned',
           }
@@ -131,6 +143,10 @@ test('sign-in only returns an ID token after Firebase confirms the exact verifie
     password: 'secure-password',
     returnSecureToken: true,
   })
+  assert.match(calls[1].url, /accounts:lookup/)
+  assert.deepEqual(JSON.parse(calls[1].options.body), {
+    idToken: 'synthetic-firebase-id-token',
+  })
   assert.equal(response.headers['Cache-Control'], 'no-store')
 })
 
@@ -142,16 +158,27 @@ test('sign-in blocks unverified emails without exposing an ID token', async t =>
   })
   process.env.FIREBASE_WEB_API_KEY = 'synthetic-key'
   const handler = createHandler({
-    fetchRequest: async () => ({
-      ok: true,
-      async json() {
-        return {
-          email: 'student@student.allenisd.org',
-          emailVerified: false,
-          idToken: 'synthetic-firebase-id-token',
+    fetchRequest: async url => url.includes('accounts:lookup')
+      ? {
+          ok: true,
+          async json() {
+            return {
+              users: [{
+                email: 'student@student.allenisd.org',
+                emailVerified: false,
+              }],
+            }
+          },
         }
-      },
-    }),
+      : {
+          ok: true,
+          async json() {
+            return {
+              email: 'student@student.allenisd.org',
+              idToken: 'synthetic-firebase-id-token',
+            }
+          },
+        },
   })
 
   const response = await request(handler, {
