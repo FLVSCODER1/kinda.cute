@@ -17,6 +17,7 @@ const demoFiles = [
   'index.html',
   'interests.mjs',
   'pack.mjs',
+  'photo.mjs',
   'preferences.mjs',
   'safety.mjs',
   'samples.html',
@@ -28,8 +29,11 @@ const appFiles = [
   'app-icon-512.png',
   'app-icon.svg',
   'app.mjs',
+  'interests.mjs',
   'index.html',
   'manifest.webmanifest',
+  'photo.mjs',
+  'safety.mjs',
   'service-worker.js',
 ]
 
@@ -56,13 +60,16 @@ test('public build includes account creation; synthetic demo stays in protected 
     await build(out, environment)
     assert.deepEqual((await readdir(out)).sort(), [...appFiles].sort())
     const landing = await readFile(join(out, 'index.html'), 'utf8')
-    assert.match(landing, /Create account/)
+    assert.match(landing, /Sign in/)
     assert.match(landing, /id="install" type="button">Install app/)
     assert.match(landing, /id="account-email"/)
     assert.match(landing, /id="account-password"/)
+    assert.match(landing, /id="account-mode"/)
+    assert.match(landing, /id="profile-form"/)
     const styles = await readFile(join(out, 'app.css'), 'utf8')
-    assert.match(styles, /\.account-form input\s*\{[\s\S]*width: 100%/)
+    assert.match(styles, /\.account-form input,\s*\.account-form textarea\s*\{[\s\S]*width: 100%/)
     assert.match(styles, /\.account-form\s*\{[\s\S]*margin-inline: auto/)
+    assert.match(styles, /\.account-form textarea\s*\{[\s\S]*resize: vertical/)
     assert.doesNotMatch(await readFile(join(out, 'index.html'), 'utf8'), /Daily Seven|fictional profile/i)
     const manifest = JSON.parse(await readFile(join(out, 'manifest.webmanifest'), 'utf8'))
     assert.equal(manifest.display, 'standalone')
@@ -77,7 +84,7 @@ test('public build includes account creation; synthetic demo stays in protected 
       assert.equal(icon.readUInt32BE(20), size)
     }
     const worker = await readFile(join(out, 'service-worker.js'), 'utf8')
-    assert.match(worker, /kinda-app-shell-v2/)
+    assert.match(worker, /kinda-app-shell-v4/)
     assert.doesNotMatch(worker, /samples\.mjs|deck\.mjs/)
     assert.ok(worker.includes("url.pathname.startsWith('/api/')"))
     for (const file of appFiles) {

@@ -2,7 +2,7 @@
 
 Status: **not approved for public launch**
 
-Production currently serves an installable, closed app shell. The fictional Daily Seven and enrollment lab are included only in protected preview builds. The shell has no account, profile, match, or messaging services.
+Production serves an installable app shell with email/password account creation, verified sign-in, and private profile-draft setup. Account creation checks the `student.allenisd.org` domain; it does not verify age or current campus. The fictional Daily Seven and enrollment lab are included only in protected preview builds. There are no live discovery, match, or messaging services.
 
 ## Implemented and tested
 
@@ -14,10 +14,13 @@ Production currently serves an installable, closed app shell. The fictional Dail
 - Symmetric blocking and queued reporting policy
 - Private notification categories, mute, global privacy and quiet hours
 - Session revocation, expiry, isolation, erasure and emergency pause fixtures
+- Distributed per-email signup/sign-in throttling with synthetic fail-closed tests
+- Verified sign-in and private profile-draft setup flow
 - Contact-detail filtering and public-build separation
 - Installable PWA manifest, platform icons, mobile safe-area layout, and static-only offline shell
 
-The full local suite passed 81 tests on December 20, 2026.
+The most recent full local suite passed 103 tests. The throttle uses Firestore
+and requires quota verification in the deployed Spark project.
 
 ## Required before live enrollment
 
@@ -30,4 +33,4 @@ The full local suite passed 81 tests on December 20, 2026.
 
 ## Launch gate
 
-Keep live student access limited until every item above has a named owner and recorded evidence. A passing simulation, working domain gate or successful account creation alone is not launch approval.
+Keep student discovery and interaction unavailable until every item above has a named owner and recorded evidence. A passing simulation, working domain gate or successful account creation alone is not launch approval.

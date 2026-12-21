@@ -135,24 +135,142 @@ h1 span {
   font-size: 13px;
   font-weight: 750;
 }
-.account-form input {
+.account-form input,
+.account-form textarea {
   display: block;
   width: 100%;
   min-width: 0;
-  min-height: 52px;
   border: 1px solid #e8d9d8;
   border-radius: 14px;
   background: #fff;
   color: var(--ink);
-  padding: 0 14px;
+  padding: 12px 14px;
   font: inherit;
+}
+.account-form input {
+  min-height: 52px;
+}
+.account-form input[type='file'] {
+  min-height: 0;
+  padding: 10px;
 }
 .account-form input:focus-visible {
   outline: 3px solid #df21474d;
   border-color: var(--accent);
 }
+.profile-photo-preview {
+  display: grid;
+  width: min(100%, 220px);
+  aspect-ratio: 1;
+  place-items: center;
+  overflow: hidden;
+  border: 1px dashed #d4bdc1;
+  border-radius: 18px;
+  color: var(--sub);
+  background: #fff8f2;
+  font-size: 13px;
+  text-align: center;
+}
+.profile-photo-preview img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.field-status {
+  margin: 0;
+  color: var(--sub);
+  font-size: 12px;
+}
+.interest-composer {
+  display: flex;
+  gap: 8px;
+}
+.interest-composer input {
+  flex: 1;
+  min-width: 0;
+}
+.interest-composer button,
+.suggested-heading button {
+  padding: 9px 13px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  color: var(--accent);
+  background: var(--paper);
+  font-weight: 750;
+  cursor: pointer;
+}
+.interest-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.interest-chip,
+.interest-option {
+  padding: 7px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--ink);
+  background: var(--paper);
+  font-size: 13px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.interest-chip {
+  color: var(--accent);
+  background: #fff0f2;
+}
+.interest-chip:after {
+  content: ' ×';
+}
+.interest-option:hover,
+.interest-chip:hover,
+.interest-composer button:hover,
+.suggested-heading button:hover {
+  border-color: var(--accent);
+}
+.suggested-interests {
+  display: grid;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.suggested-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 14px;
+}
+.suggested-heading button {
+  padding: 6px 10px;
+  font-size: 12px;
+}
+.mode-switch {
+  display: block;
+  margin: 16px auto 0;
+  padding: 8px 12px;
+  border: 0;
+  color: var(--accent);
+  background: transparent;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 750;
+  text-align: center;
+  cursor: pointer;
+}
+.mode-switch:focus-visible {
+  outline: 3px solid #df21474d;
+  outline-offset: 3px;
+  border-radius: 8px;
+}
 .account-form .closed {
   margin-top: 8px;
+}
+.closed:disabled {
+  cursor: wait;
+  opacity: 0.65;
 }
 .footnote {
   margin: 14px 0 0;

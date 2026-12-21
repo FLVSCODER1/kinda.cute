@@ -40,12 +40,13 @@ export default async function handler(req, res) {
     if (contentType !== 'application/json') {
       return reply(res, 415, { error: 'Send profile data as JSON.' })
     }
+    const maxSize = 768 * 1024
     const size = Number(req.headers['content-length'])
-    if (Number.isFinite(size) && size > 8192) return reply(res, 413, { error: 'Profile is too large.' })
+    if (Number.isFinite(size) && size > maxSize) return reply(res, 413, { error: 'Profile is too large.' })
     if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) {
       return reply(res, 400, { error: 'Profile data is required.' })
     }
-    if (Buffer.byteLength(JSON.stringify(req.body), 'utf8') > 8192) {
+    if (Buffer.byteLength(JSON.stringify(req.body), 'utf8') > maxSize) {
       return reply(res, 413, { error: 'Profile is too large.' })
     }
   }
@@ -57,7 +58,7 @@ export default async function handler(req, res) {
       const profile = await service.getProfile(token)
       return reply(res, 200, { profile })
     }
-    const profile = await service.saveDraft(token, req.body)
+    const profile = await service.saveProfile(token, req.body)
     return reply(res, 200, { profile })
   } catch (error) {
     if (error instanceof AccountError) return reply(res, error.status, { error: error.message })

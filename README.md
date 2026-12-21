@@ -24,7 +24,7 @@ npm test
 npm run build
 ```
 
-`npm run build` creates the closed production app shell in `dist/`. To build the
+`npm run build` creates the production account shell in `dist/`. To build the
 fictional preview experience locally:
 
 ```sh
@@ -38,11 +38,12 @@ the preview build as production.
 
 ## Backend foundation
 
-The Firebase backend supports account creation and profile APIs. Configure
+The Firebase backend supports account creation, verified sign-in, and private
+profile-draft setup. Configure
 `FIREBASE_WEB_API_KEY`, `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, and
 `FIREBASE_PRIVATE_KEY`. See [Firebase setup](docs/BACKEND.md#firebase-setup).
-Do not commit credentials; use separate Firebase projects and service accounts
-for preview and production.
+Do not commit credentials. Preview and production currently share one Firebase
+project and therefore share its accounts and data.
 
 ## Release readiness
 

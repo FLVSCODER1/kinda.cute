@@ -2,6 +2,7 @@ import { cardText, guardField } from './safety.mjs'
 import { draft, customize } from './customize.mjs'
 import { portrait, icon } from './art.mjs'
 import { clean, key, suggestions } from './interests.mjs'
+import { localPhoto } from './photo.mjs'
 
 const limit = 6
 const colors = ['#ffc3ce', '#c6b7ff', '#abe3cf', '#ffd693', '#addeff']
@@ -101,31 +102,6 @@ export function connections(tags, person, interests) {
     if (similar) return [similar.label + ' ↔ ' + label]
     return []
   })
-}
-
-async function localPhoto(file, signal) {
-  if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 10 * 1024 * 1024)
-    throw Error()
-  const img = new Image()
-  const url = URL.createObjectURL(file)
-  const stop = () => img.removeAttribute('src')
-  signal.addEventListener('abort', stop, { once: true })
-  try {
-    img.src = url
-    await img.decode()
-    signal.throwIfAborted()
-    if (!img.naturalWidth || !img.naturalHeight || img.naturalWidth * img.naturalHeight > 40000000)
-      throw Error()
-    const scale = Math.min(1, 1080 / Math.max(img.naturalWidth, img.naturalHeight))
-    const canvas = document.createElement('canvas')
-    canvas.width = Math.max(1, Math.round(img.naturalWidth * scale))
-    canvas.height = Math.max(1, Math.round(img.naturalHeight * scale))
-    canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height)
-    return canvas.toDataURL('image/jpeg', 0.86)
-  } finally {
-    signal.removeEventListener('abort', stop)
-    URL.revokeObjectURL(url)
-  }
 }
 
 export function mountEditor(root, person) {

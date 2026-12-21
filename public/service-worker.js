@@ -1,4 +1,4 @@
-const CACHE = 'kinda-app-shell-v2'
+const CACHE = 'kinda-app-shell-v4'
 const PREVIEW_ASSETS = []
 const SHELL = [
   '/',
@@ -9,6 +9,9 @@ const SHELL = [
   '/app-icon.svg',
   '/app-icon-192.png',
   '/app-icon-512.png',
+  '/interests.mjs',
+  '/photo.mjs',
+  '/safety.mjs',
   ...PREVIEW_ASSETS,
 ]
 const NAVIGATION_PAGES = new Set(['/', '/index.html', '/samples.html'])

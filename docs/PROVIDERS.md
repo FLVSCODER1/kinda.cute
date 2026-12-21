@@ -1,6 +1,6 @@
 # Pilot verification feasibility
 
-**Decision**  Keep live sign-in disabled. No reviewed option establishes all required facts and permission to use them for this pilot. No accounts, credentials or paid resources are needed for these tests.
+**Decision**  Email/password account creation exists, but no reviewed option establishes all required age, campus and enrollment facts or permission to use them for this pilot. Keep discovery and student interactions unavailable until that is resolved. No provider integration or paid resource is active for these tests.
 
 | Candidate | Evidence available | Remaining gap |
 | --- | --- | --- |

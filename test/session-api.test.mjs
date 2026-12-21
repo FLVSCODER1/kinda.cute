@@ -1,0 +1,188 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { createSessionHandler } from '../api/session.mjs'
+import { consumeSigninRateLimit } from '../server/account-rate-limit.mjs'
+
+function createHandler({ allowed = true, fetchRequest = async () => ({ ok: true, async json() { return {} } }) } = {}) {
+  return createSessionHandler({
+    getRateLimitStore: () => ({ consumeRateLimit: async () => allowed }),
+    getRateLimitSecret: () => 'synthetic-rate-limit-key',
+    fetchRequest,
+    now: () => 1234,
+  })
+}
+
+async function request(handler, { method = 'POST', headers = {}, body } = {}) {
+  const res = {
+    statusCode: 200,
+    headers: {},
+    body: null,
+    setHeader(name, value) {
+      this.headers[name] = value
+    },
+    status(code) {
+      this.statusCode = code
+      return this
+    },
+    json(value) {
+      this.body = value
+    },
+  }
+  await handler({ method, headers, body }, res)
+  return res
+}
+
+test('sign-in rejects unsupported methods, cross-site calls, and invalid input', async () => {
+  const handler = createHandler()
+  assert.equal((await request(handler, { method: 'GET' })).statusCode, 405)
+  assert.equal((await request(handler, {
+    headers: {
+      origin: 'https://attacker.example',
+      host: 'app.example',
+      'sec-fetch-site': 'cross-site',
+    },
+  })).statusCode, 403)
+  assert.equal((await request(handler, {
+    headers: { 'content-type': 'text/plain' },
+    body: {},
+  })).statusCode, 415)
+  assert.equal((await request(handler, {
+    headers: { 'content-type': 'application/json' },
+    body: { email: 'student@example.com', password: 'secure-password' },
+  })).statusCode, 400)
+})
+
+test('sign-in rate limiting uses a keyed identifier and a 15-minute window', async () => {
+  const calls = []
+  await consumeSigninRateLimit({
+    async consumeRateLimit(...args) {
+      calls.push(args)
+      return true
+    },
+  }, ' Student@Student.AllenISD.org ', 'test-secret', 1234)
+
+  assert.match(calls[0][0], /^signin-[a-f0-9]{64}$/u)
+  assert.equal(calls[0][1], 1234)
+  assert.equal(calls[0][2], 10)
+  assert.equal(calls[0][3], 15 * 60 * 1000)
+})
+
+test('sign-in rejects attempts over the distributed limit before contacting Firebase', async t => {
+  const originalKey = process.env.FIREBASE_WEB_API_KEY
+  t.after(() => {
+    if (originalKey === undefined) delete process.env.FIREBASE_WEB_API_KEY
+    else process.env.FIREBASE_WEB_API_KEY = originalKey
+  })
+  process.env.FIREBASE_WEB_API_KEY = 'synthetic-key'
+  let fetchCalled = false
+  const handler = createHandler({
+    allowed: false,
+    fetchRequest: async () => {
+      fetchCalled = true
+      throw new Error('Firebase must not be called for a limited request.')
+    },
+  })
+
+  const response = await request(handler, {
+    headers: { 'content-type': 'application/json' },
+    body: { email: 'student@student.allenisd.org', password: 'secure-password' },
+  })
+  assert.equal(response.statusCode, 429)
+  assert.equal(fetchCalled, false)
+})
+
+test('sign-in only returns an ID token after Firebase confirms the exact verified account', async t => {
+  const originalKey = process.env.FIREBASE_WEB_API_KEY
+  t.after(() => {
+    if (originalKey === undefined) delete process.env.FIREBASE_WEB_API_KEY
+    else process.env.FIREBASE_WEB_API_KEY = originalKey
+  })
+  process.env.FIREBASE_WEB_API_KEY = 'synthetic-key'
+  const calls = []
+  const handler = createHandler({
+    fetchRequest: async (url, options) => {
+      calls.push({ url, options })
+      return {
+        ok: true,
+        async json() {
+          return {
+            email: 'student@student.allenisd.org',
+            emailVerified: true,
+            idToken: 'synthetic-firebase-id-token',
+            refreshToken: 'must-not-be-returned',
+          }
+        },
+      }
+    },
+  })
+
+  const response = await request(handler, {
+    headers: { 'content-type': 'application/json' },
+    body: { email: 'Student@Student.AllenISD.org', password: 'secure-password' },
+  })
+  assert.equal(response.statusCode, 200)
+  assert.deepEqual(response.body, {
+    email: 'student@student.allenisd.org',
+    idToken: 'synthetic-firebase-id-token',
+  })
+  assert.match(calls[0].url, /accounts:signInWithPassword/)
+  assert.deepEqual(JSON.parse(calls[0].options.body), {
+    email: 'student@student.allenisd.org',
+    password: 'secure-password',
+    returnSecureToken: true,
+  })
+  assert.equal(response.headers['Cache-Control'], 'no-store')
+})
+
+test('sign-in blocks unverified emails without exposing an ID token', async t => {
+  const originalKey = process.env.FIREBASE_WEB_API_KEY
+  t.after(() => {
+    if (originalKey === undefined) delete process.env.FIREBASE_WEB_API_KEY
+    else process.env.FIREBASE_WEB_API_KEY = originalKey
+  })
+  process.env.FIREBASE_WEB_API_KEY = 'synthetic-key'
+  const handler = createHandler({
+    fetchRequest: async () => ({
+      ok: true,
+      async json() {
+        return {
+          email: 'student@student.allenisd.org',
+          emailVerified: false,
+          idToken: 'synthetic-firebase-id-token',
+        }
+      },
+    }),
+  })
+
+  const response = await request(handler, {
+    headers: { 'content-type': 'application/json' },
+    body: { email: 'student@student.allenisd.org', password: 'secure-password' },
+  })
+  assert.equal(response.statusCode, 403)
+  assert.match(response.body.error, /verify your email/i)
+  assert.equal(response.body.idToken, undefined)
+})
+
+test('sign-in errors do not reveal whether an email exists', async t => {
+  const originalKey = process.env.FIREBASE_WEB_API_KEY
+  t.after(() => {
+    if (originalKey === undefined) delete process.env.FIREBASE_WEB_API_KEY
+    else process.env.FIREBASE_WEB_API_KEY = originalKey
+  })
+  process.env.FIREBASE_WEB_API_KEY = 'synthetic-key'
+  const handler = createHandler({
+    fetchRequest: async () => ({
+      ok: false,
+      async json() {
+        return { error: { message: 'EMAIL_NOT_FOUND' } }
+      },
+    }),
+  })
+
+  const response = await request(handler, {
+    headers: { 'content-type': 'application/json' },
+    body: { email: 'student@student.allenisd.org', password: 'secure-password' },
+  })
+  assert.equal(response.statusCode, 401)
+  assert.equal(response.body.error, 'Email or password is incorrect.')
+})

@@ -31,6 +31,7 @@ const demoFiles = [
   'public/editor.mjs',
   'public/editor.css',
   'public/interests.mjs',
+  'public/photo.mjs',
   'public/pack.mjs',
   'public/preferences.mjs',
   'public/safety.mjs',
@@ -40,6 +41,9 @@ const appFiles = [
   'public/closed.html',
   'public/closed.css',
   'public/closed.mjs',
+  'public/interests.mjs',
+  'public/photo.mjs',
+  'public/safety.mjs',
 ]
 const pwaFiles = [
   'public/manifest.webmanifest',

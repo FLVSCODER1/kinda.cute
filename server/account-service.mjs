@@ -1,33 +1,53 @@
 import { hasContact } from '../public/safety.mjs'
+import { clean, key } from '../public/interests.mjs'
 
-export function validateProfileDraft(value) {
+const MAX_PROFILE_PHOTO_LENGTH = 700 * 1024
+
+function validProfilePhoto(value) {
+  if (typeof value !== 'string' || value.length > MAX_PROFILE_PHOTO_LENGTH) return false
+  const match = /^data:image\/jpeg;base64,([A-Za-z0-9+/]+={0,2})$/u.exec(value)
+  if (!match) return false
+  const bytes = Buffer.from(match[1], 'base64')
+  return bytes.length > 0 &&
+    bytes.toString('base64') === match[1] &&
+    bytes[0] === 0xff && bytes[1] === 0xd8 &&
+    bytes.at(-2) === 0xff && bytes.at(-1) === 0xd9
+}
+
+export function validateProfile(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     return { valid: false, error: 'Profile must be an object.' }
   }
-  const allowed = new Set(['displayName', 'bio', 'interests'])
+  const allowed = new Set(['displayName', 'bio', 'interests', 'photo'])
   if (Object.keys(value).some(key => !allowed.has(key))) {
     return { valid: false, error: 'Profile contains unsupported fields.' }
   }
 
-  const { displayName, bio, interests } = value
+  const { displayName, interests, photo } = value
+  const bio = value.bio ?? ''
   if (typeof displayName !== 'string' || displayName.trim().length < 1 ||
       displayName.trim().length > 32 || /[<>]/u.test(displayName)) {
-    return { valid: false, error: 'Display name must be 1–32 characters.' }
+    return { valid: false, error: 'Name must be 1–32 characters.' }
   }
   if (typeof bio !== 'string' || bio.length > 300 || /[<>]/u.test(bio)) {
     return { valid: false, error: 'Bio must be 300 characters or fewer.' }
   }
-  if (!Array.isArray(interests) || interests.length > 10 ||
+  if (!Array.isArray(interests) || interests.length > 12 ||
       interests.some(item => typeof item !== 'string' || item.trim().length < 1 ||
-        item.trim().length > 36 || /[<>]/u.test(item))) {
-    return { valid: false, error: 'Choose up to 10 valid interests.' }
+        item.trim().length > 36 || clean(item) !== item.trim())) {
+    return { valid: false, error: 'Choose up to 12 valid interests.' }
   }
+  if (!validProfilePhoto(photo)) {
+    return { valid: false, error: 'Add one valid profile photo before saving.' }
+  }
+  const uniqueInterests = [...new Map(interests.map(item => [key(item), item.trim()])).values()]
   return {
     valid: true,
     value: {
       displayName: displayName.trim(),
       bio: bio.trim(),
-      interests: [...new Set(interests.map(item => item.trim()))],
+      interests: uniqueInterests,
+      photo,
     },
   }
 }
@@ -96,25 +116,27 @@ export function createAccountService({ auth, store, clock = Date.now }) {
         displayName: profile.displayName,
         bio: profile.bio,
         interests: profile.interests,
+        photo: profile.photo,
         status: profile.status,
         updatedAt: profile.updatedAt,
       }
     },
 
-    async saveDraft(idToken, input) {
+    async saveProfile(idToken, input) {
       const { uid, now } = await principal(idToken)
-      const result = validateProfileDraft(input)
+      const result = validateProfile(input)
       if (!result.valid) throw new AccountError(400, result.error)
       const { displayName, bio, interests } = result.value
       if (hasContact(displayName) || hasContact(bio) || interests.some(hasContact)) {
         throw new AccountError(400, 'Remove contact details and links from your profile.')
       }
-      const saved = await store.saveDraft(uid, result.value, now)
+      const saved = await store.saveProfile(uid, result.value, now)
       if (!saved) throw new AccountError(503, 'Profile storage is temporarily unavailable.')
       return {
         displayName: saved.displayName,
         bio: saved.bio,
         interests: saved.interests,
+        photo: saved.photo,
         status: saved.status,
         updatedAt: saved.updatedAt,
       }

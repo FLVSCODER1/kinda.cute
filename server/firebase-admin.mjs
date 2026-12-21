@@ -59,13 +59,13 @@ export function getFirebaseAccountService() {
       })
     },
 
-    async saveDraft(uid, value, now) {
+    async saveProfile(uid, value, now) {
       const profile = profileRef(uid)
       return db.runTransaction(async transaction => {
         const existing = await transaction.get(profile)
         const document = {
           ...value,
-          status: 'draft',
+          status: 'private',
           updatedAt: now,
           ...(existing.exists ? {} : { createdAt: now }),
         }

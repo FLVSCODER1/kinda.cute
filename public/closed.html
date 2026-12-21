@@ -8,7 +8,7 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-    <title>kinda. · Create account</title>
+    <title>kinda. · Sign in</title>
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="apple-touch-icon" sizes="192x192" href="/app-icon-192.png" />
     <link rel="icon" href="/app-icon.svg" />
@@ -24,17 +24,51 @@
         <img class="app-mark" src="/app-icon-192.png" alt="" width="96" height="96" />
         <p class="eyebrow">Allen High pilot</p>
         <h1 id="welcome-title">A little closer.<br /><span>A lot more thoughtful.</span></h1>
-        <p class="description">
-          Create an account with your verified Allen ISD student email.
+        <p class="description" id="auth-description">
+          Sign in with your verified Allen ISD student email to set up your account.
         </p>
         <form id="account-form" class="account-form">
           <label for="account-email">Student email</label>
           <input id="account-email" name="email" type="email" autocomplete="email" required />
           <label for="account-password">Password</label>
-          <input id="account-password" name="password" type="password" autocomplete="new-password" minlength="8" required />
-          <button class="closed" type="submit">Create account</button>
+          <input id="account-password" name="password" type="password" autocomplete="current-password" minlength="8" maxlength="128" required />
+          <button id="auth-submit" class="closed" type="submit">Sign in</button>
         </form>
         <p id="account-status" class="footnote" role="status" aria-live="polite"></p>
+        <button id="account-mode" class="mode-switch" type="button">New here? Create an account</button>
+      </section>
+      <section id="setup-panel" class="welcome" aria-labelledby="setup-title" hidden>
+        <p class="eyebrow">Private account setup</p>
+        <h1 id="setup-title">Set up your<br /><span>profile.</span></h1>
+        <p id="setup-email" class="description"></p>
+        <form id="profile-form" class="account-form">
+          <label for="profile-name">First name</label>
+          <input id="profile-name" name="displayName" maxlength="32" autocomplete="nickname" required />
+          <label for="profile-photo">Profile photo (at least one required)</label>
+          <input id="profile-photo" name="photo" type="file" accept="image/jpeg,image/png,image/webp" />
+          <div id="profile-photo-preview" class="profile-photo-preview" aria-label="Profile photo preview"></div>
+          <p id="photo-status" class="field-status" role="status" aria-live="polite"></p>
+          <label for="profile-interest">Interests</label>
+          <div class="interest-composer">
+            <input id="profile-interest" maxlength="36" autocomplete="off" placeholder="Add your own, like bass" />
+            <button id="add-interest" type="button">Add</button>
+          </div>
+          <p id="interest-help" class="field-status">Choose up to 12 interests from suggestions or add your own.</p>
+          <p id="interest-count" class="field-status"></p>
+          <div id="selected-interests" class="interest-chips" aria-label="Selected interests"></div>
+          <div class="suggested-interests">
+            <div class="suggested-heading">
+              <strong>Suggested interests</strong>
+              <button id="more-interests" type="button">Show more</button>
+            </div>
+            <div id="interest-options" class="interest-chips"></div>
+          </div>
+          <button class="closed" type="submit">Save profile</button>
+        </form>
+        <p id="profile-status" class="footnote" role="status" aria-live="polite">
+          Your profile stays private and is not shown to other people.
+        </p>
+        <button id="sign-out" class="mode-switch" type="button">Sign out</button>
       </section>
     </main>
     <footer>

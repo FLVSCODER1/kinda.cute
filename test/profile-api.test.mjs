@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import handler from '../api/profile.mjs'
 
-async function request({ method = 'GET', headers = {} } = {}) {
+async function request({ method = 'GET', headers = {}, body } = {}) {
   const res = {
     statusCode: 200,
     headers: {},
@@ -20,7 +20,7 @@ async function request({ method = 'GET', headers = {} } = {}) {
       return this
     },
   }
-  await handler({ method, headers, body: undefined }, res)
+  await handler({ method, headers, body }, res)
   return res
 }
 
@@ -59,4 +59,27 @@ test('profile writes require JSON and Firestore blocks all direct client access'
 
   const rules = await readFile(new URL('../firestore.rules', import.meta.url), 'utf8')
   assert.match(rules, /match \/\{document=\*\*\}[\s\S]*allow read, write: if false;/)
+})
+
+test('profile writes reject oversized photo requests before Firebase', async () => {
+  const response = await request({
+    method: 'PUT',
+    headers: {
+      authorization: 'Bearer synthetic-token',
+      'content-type': 'application/json',
+      'content-length': String(768 * 1024 + 1),
+    },
+    body: {},
+  })
+  assert.equal(response.statusCode, 413)
+
+  const actual = await request({
+    method: 'PUT',
+    headers: {
+      authorization: 'Bearer synthetic-token',
+      'content-type': 'application/json',
+    },
+    body: { photo: 'x'.repeat(768 * 1024) },
+  })
+  assert.equal(actual.statusCode, 413)
 })

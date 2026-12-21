@@ -4,6 +4,7 @@ import { createAccountService, AccountError } from '../server/account-service.mj
 
 const now = Date.UTC(2026, 11, 20)
 const ID_TOKEN = 'synthetic-firebase-id-token-long-enough'
+const PHOTO = 'data:image/jpeg;base64,/9j/2Q=='
 const token = { uid: 'synthetic-user', email: 'student@student.allenisd.org', email_verified: true }
 
 function fixture({ claims = token, user = null, rateLimit = true } = {}) {
@@ -28,10 +29,10 @@ function fixture({ claims = token, user = null, rateLimit = true } = {}) {
     async getProfile(uid) {
       return saved.get(uid) ?? null
     },
-    async saveDraft(uid, value, timestamp) {
+    async saveProfile(uid, value, timestamp) {
       assert.equal(uid, token.uid)
       if (!rateLimit) return null
-      const profile = { ...value, status: 'draft', updatedAt: timestamp }
+      const profile = { ...value, status: 'private', updatedAt: timestamp }
       saved.set(uid, profile)
       return profile
     },
@@ -52,8 +53,8 @@ function fixture({ claims = token, user = null, rateLimit = true } = {}) {
 
 test('requires a verified student domain and checks Firebase revocation', async () => {
   const f = fixture()
-  const profile = { displayName: 'Kai', bio: '', interests: [] }
-  await f.service.saveDraft(ID_TOKEN, profile)
+  const profile = { displayName: 'Kai', bio: '', interests: [], photo: PHOTO }
+  await f.service.saveProfile(ID_TOKEN, profile)
   assert.deepEqual(f.calls, [{ value: ID_TOKEN, checkRevoked: true }])
 
   for (const claims of [
@@ -63,7 +64,7 @@ test('requires a verified student domain and checks Firebase revocation', async 
     { ...token, uid: '' },
   ]) {
     const invalid = fixture({ claims })
-    await assert.rejects(invalid.service.saveDraft(ID_TOKEN, profile), AccountError)
+    await assert.rejects(invalid.service.saveProfile(ID_TOKEN, profile), AccountError)
   }
   const disabled = fixture({ user: { ...token, disabled: true, emailVerified: true } })
   await assert.rejects(disabled.service.getProfile(ID_TOKEN), error =>
@@ -77,18 +78,20 @@ test('requires a verified student domain and checks Firebase revocation', async 
   )
 })
 
-test('profile writes are drafts and never accept identity or verification fields', async () => {
+test('profiles remain private and never accept identity or verification fields', async () => {
   const f = fixture()
-  const result = await f.service.saveDraft(ID_TOKEN, {
+  const result = await f.service.saveProfile(ID_TOKEN, {
     displayName: '  Kai  ',
     bio: '  Likes music.  ',
     interests: ['Music', 'Art', 'Music'],
+    photo: PHOTO,
   })
   assert.deepEqual(result, {
     displayName: 'Kai',
     bio: 'Likes music.',
     interests: ['Music', 'Art'],
-    status: 'draft',
+    photo: PHOTO,
+    status: 'private',
     updatedAt: now,
   })
   assert.equal(f.saved.get(token.uid).email, undefined)
@@ -97,7 +100,7 @@ test('profile writes are drafts and never accept identity or verification fields
 })
 
 test('rejects contact details, oversized fields, unexpected keys, and rate-limit denial', async () => {
-  const valid = { displayName: 'Kai', bio: '', interests: [] }
+  const valid = { displayName: 'Kai', bio: '', interests: [], photo: PHOTO }
   for (const input of [
     { ...valid, displayName: 'Kai@school.example' },
     { ...valid, bio: 'Reach me at 202-555-0142' },
@@ -105,15 +108,18 @@ test('rejects contact details, oversized fields, unexpected keys, and rate-limit
     { ...valid, email: token.email },
     { ...valid, bio: 'x'.repeat(301) },
     { ...valid, bio: '<script>alert(1)</script>' },
-    { ...valid, interests: Array.from({ length: 11 }, (_, i) => 'Interest ' + i) },
+    { ...valid, interests: Array.from({ length: 13 }, (_, i) => 'Interest ' + i) },
+    { ...valid, photo: 'not-an-image' },
+    { ...valid, photo: 'data:image/jpeg;base64,' + 'A'.repeat(700 * 1024) },
+    { ...valid, photo: undefined },
   ]) {
     const f = fixture()
-    await assert.rejects(f.service.saveDraft(ID_TOKEN, input), error =>
+    await assert.rejects(f.service.saveProfile(ID_TOKEN, input), error =>
       error instanceof AccountError && error.status === 400,
     )
   }
   const throttled = fixture({ rateLimit: false })
-  await assert.rejects(throttled.service.saveDraft(ID_TOKEN, valid), error =>
+  await assert.rejects(throttled.service.saveProfile(ID_TOKEN, valid), error =>
     error instanceof AccountError && error.status === 429,
   )
 })
@@ -127,12 +133,12 @@ test('rate limit and storage failure stop writes after first authentication', as
     },
     store: {
       async consumeRateLimit() { return true },
-      async saveDraft() { return null },
+      async saveProfile() { return null },
     },
     clock: () => now,
   })
-  const profile = { displayName: 'Kai', bio: '', interests: [] }
-  await assert.rejects(f.service.saveDraft(ID_TOKEN, profile), error =>
+  const profile = { displayName: 'Kai', bio: '', interests: [], photo: PHOTO }
+  await assert.rejects(f.service.saveProfile(ID_TOKEN, profile), error =>
     error instanceof AccountError && error.status === 503,
   )
   assert.equal(f.saved.size, 0)
