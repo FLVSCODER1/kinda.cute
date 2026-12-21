@@ -100,16 +100,32 @@ export function createSessionHandler({
         return reply(res, 401, { error: 'Email or password is incorrect.' })
       }
 
-      const verifiedEmail = typeof body.email === 'string' ? body.email.trim().toLowerCase() : ''
-      if (!/^[^@\s]+@student\.allenisd\.org$/u.test(verifiedEmail) || verifiedEmail !== email) {
-        return reply(res, 403, { error: 'A verified student.allenisd.org account is required.' })
-      }
-      if (body.emailVerified !== true) {
-        return reply(res, 403, { error: 'Verify your email using the link we sent before signing in.' })
-      }
       if (typeof body.idToken !== 'string' || body.idToken.length < 20) {
         console.error('Firebase sign-in response did not contain an ID token.')
         return reply(res, 503, { error: 'Sign-in is temporarily unavailable.' })
+      }
+
+      const lookup = await fetchRequest(
+        `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(apiKey)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ idToken: body.idToken }),
+        },
+      )
+      if (!lookup.ok) {
+        console.error('Firebase account verification lookup failed.')
+        return reply(res, 503, { error: 'Sign-in is temporarily unavailable.' })
+      }
+      const account = (await lookup.json()).users?.[0]
+      const verifiedEmail = typeof account?.email === 'string'
+        ? account.email.trim().toLowerCase()
+        : ''
+      if (!/^[^@\s]+@student\.allenisd\.org$/u.test(verifiedEmail) || verifiedEmail !== email) {
+        return reply(res, 403, { error: 'A verified student.allenisd.org account is required.' })
+      }
+      if (account.emailVerified !== true) {
+        return reply(res, 403, { error: 'Verify your email using the link we sent before signing in.' })
       }
 
       return reply(res, 200, { email: verifiedEmail, idToken: body.idToken })
