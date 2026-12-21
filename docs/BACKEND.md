@@ -20,7 +20,7 @@ There are no match, chat, or public-profile endpoints in this foundation.
 - Firebase ID tokens are verified on the server with revocation checks.
 - Requests require a verified address whose exact domain is
   `student.allenisd.org`.
-- Only a draft `displayName`, `bio`, and interest list can be saved. Identity,
+- Drafts include a display name, bio, interests and a JPEG photo. Identity,
   email, birth date, verification evidence and moderation state are never
   accepted from the client or stored in the profile.
 - Profile API requests are same-origin, uncached, size-limited, and rate-limited
@@ -77,3 +77,23 @@ values in browser code or commit private keys.
 
 Run `npm test` and `npm run build`. These tests use injected synthetic identity
 and data stores; they do not contact Firebase.
+
+## Cloudinary test (protected Preview only)
+
+Use an isolated Cloudinary environment and a synthetic Firebase account.
+Set server-only CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY,
+CLOUDINARY_API_SECRET and CLOUDINARY_PREVIEW_UID (the synthetic account UID).
+Only that UID on VERCEL_ENV=preview uses previewPhotoDrafts instead of profiles.
+Missing credentials for the selected account fail closed. Other accounts and
+production retain existing inline storage. No migration or discovery changes.
+
+Exercise PUT then GET /api/profile with the test token and a generated JPEG.
+Check that Firestore holds photoId instead of photo and an unsigned image
+request fails. Replace the image and verify the old asset is gone. The API
+returns the same JPEG data URL shape, never the signed delivery URL.
+The fictional preview editor remains in-tab only.
+
+Use only synthetic images: writes across providers are not atomic. Failed
+commits or failed deletes can leave assets behind. Reconcile kinda/preview
+against previewPhotoDrafts after testing. Require durable cleanup, erasure,
+moderation and retention review before expanding beyond this test.
