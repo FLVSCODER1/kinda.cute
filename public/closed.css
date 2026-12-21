@@ -150,6 +150,10 @@ h1 span {
 .account-form input {
   min-height: 52px;
 }
+.account-form textarea {
+  resize: vertical;
+  min-height: 92px;
+}
 .account-form input[type='file'] {
   min-height: 0;
   padding: 10px;
