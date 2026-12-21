@@ -55,7 +55,14 @@ test('public build includes account creation; synthetic demo stays in protected 
     assert.match(await readFile(join(out, 'lab.html'), 'utf8'), /lab\.mjs/)
     await build(out, environment)
     assert.deepEqual((await readdir(out)).sort(), [...appFiles].sort())
-    assert.match(await readFile(join(out, 'index.html'), 'utf8'), /Create account/)
+    const landing = await readFile(join(out, 'index.html'), 'utf8')
+    assert.match(landing, /Create account/)
+    assert.match(landing, /id="install" type="button">Install app/)
+    assert.match(landing, /id="account-email"/)
+    assert.match(landing, /id="account-password"/)
+    const styles = await readFile(join(out, 'app.css'), 'utf8')
+    assert.match(styles, /\.account-form input\s*\{[\s\S]*width: 100%/)
+    assert.match(styles, /\.account-form\s*\{[\s\S]*margin-inline: auto/)
     assert.doesNotMatch(await readFile(join(out, 'index.html'), 'utf8'), /Daily Seven|fictional profile/i)
     const manifest = JSON.parse(await readFile(join(out, 'manifest.webmanifest'), 'utf8'))
     assert.equal(manifest.display, 'standalone')
@@ -70,6 +77,7 @@ test('public build includes account creation; synthetic demo stays in protected 
       assert.equal(icon.readUInt32BE(20), size)
     }
     const worker = await readFile(join(out, 'service-worker.js'), 'utf8')
+    assert.match(worker, /kinda-app-shell-v2/)
     assert.doesNotMatch(worker, /samples\.mjs|deck\.mjs/)
     assert.ok(worker.includes("url.pathname.startsWith('/api/')"))
     for (const file of appFiles) {

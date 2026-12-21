@@ -25,7 +25,7 @@ window.addEventListener('appinstalled', () => {
 
 installButton.addEventListener('click', async () => {
   if (!installPrompt) {
-    toast('Use your browser menu to add kinda. to your home screen.')
+    toast('Choose “Install app” or “Add to home screen” in your browser menu.')
     return
   }
   const prompt = installPrompt

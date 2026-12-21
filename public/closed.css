@@ -31,7 +31,7 @@ button {
 }
 .appbar,
 footer {
-  width: min(100%, 560px);
+  width: min(100%, 760px);
   margin: 0 auto;
   display: flex;
   align-items: center;
@@ -63,15 +63,15 @@ footer {
 }
 main {
   flex: 1;
-  width: min(100%, 560px);
+  width: min(100%, 760px);
   margin: 0 auto;
   display: grid;
   place-items: center;
-  padding: 32px 0 56px;
+  padding: clamp(18px, 4vh, 36px) 0;
 }
 .welcome {
-  width: 100%;
-  padding: clamp(24px, 7vw, 48px);
+  width: min(100%, 640px);
+  padding: clamp(24px, 6vw, 48px);
   border: 1px solid #fff;
   border-radius: 34px;
   background: #fffefecc;
@@ -82,7 +82,7 @@ main {
   display: block;
   width: 76px;
   height: 76px;
-  margin-bottom: 30px;
+  margin-bottom: 24px;
   border-radius: 22px;
   box-shadow: 0 8px 24px #df21472a;
 }
@@ -96,19 +96,20 @@ main {
 }
 h1 {
   margin: 0;
-  font-size: clamp(40px, 10vw, 64px);
+  font-size: clamp(38px, 6vw, 54px);
   font-weight: 850;
   line-height: 0.99;
   letter-spacing: -0.075em;
+  text-wrap: balance;
 }
 h1 span {
   color: var(--accent);
 }
 .description {
-  margin: 24px 0 28px;
+  margin: 20px 0 24px;
   max-width: 39ch;
   color: var(--sub);
-  font-size: 17px;
+  font-size: 16px;
 }
 .closed {
   width: 100%;
@@ -120,24 +121,38 @@ h1 span {
   font-weight: 800;
 }
 .account-form {
+  width: 100%;
+  max-width: 440px;
+  margin-inline: auto;
+  grid-template-columns: minmax(0, 1fr);
   display: grid;
-  gap: 10px;
+  gap: 8px;
   text-align: left;
 }
 .account-form label {
+  display: block;
   color: var(--sub);
   font-size: 13px;
   font-weight: 750;
 }
 .account-form input {
+  display: block;
   width: 100%;
+  min-width: 0;
   min-height: 52px;
-  border: 1px solid rgba(80, 56, 44, 0.16);
-  border-radius: 16px;
+  border: 1px solid #e8d9d8;
+  border-radius: 14px;
   background: #fff;
-  color: var(--text);
+  color: var(--ink);
   padding: 0 14px;
   font: inherit;
+}
+.account-form input:focus-visible {
+  outline: 3px solid #df21474d;
+  border-color: var(--accent);
+}
+.account-form .closed {
+  margin-top: 8px;
 }
 .footnote {
   margin: 14px 0 0;
@@ -179,6 +194,18 @@ footer {
   .welcome {
     padding: 24px;
     border-radius: 28px;
+  }
+  .app-mark {
+    width: 64px;
+    height: 64px;
+    margin-bottom: 20px;
+  }
+  h1 {
+    font-size: clamp(36px, 10vw, 42px);
+  }
+  .description {
+    margin: 18px 0 20px;
+    font-size: 15px;
   }
   footer {
     gap: 12px;
