@@ -1,6 +1,7 @@
 import { cert, getApps, initializeApp } from 'firebase-admin/app'
 import { getAuth } from 'firebase-admin/auth'
 import { getFirestore } from 'firebase-admin/firestore'
+import { previewPhotos } from './cloudinary.mjs'
 
 function getAdminApp() {
   const existing = getApps().find(app => app.name === 'kinda-backend')
@@ -24,17 +25,19 @@ export function getFirebaseAccountService() {
   const db = getFirestore(app)
   const auth = getAuth(app)
 
-  const profileRef = uid => db.collection('profiles').doc(uid)
+  const profileRef = (uid, photos) =>
+    db.collection(photos ? 'previewPhotoDrafts' : 'profiles').doc(uid)
   const rateRef = uid => db.collection('backendRateLimits').doc(uid)
 
   const store = {
     async getProfile(uid) {
-      const profile = profileRef(uid)
-      return db.runTransaction(async transaction => {
-        const snapshot = await transaction.get(profile)
-        if (!snapshot.exists) return null
-        return snapshot.data()
-      })
+      const photos = previewPhotos(uid)
+      const snapshot = await profileRef(uid, photos).get()
+      if (!snapshot.exists) return null
+      const draft = snapshot.data()
+      if (!photos) return draft
+      const { photoId, ...fields } = draft
+      return { ...fields, photo: await photos.read(photoId) }
     },
 
     async consumeRateLimit(uid, now, limit, windowMs) {
@@ -60,18 +63,26 @@ export function getFirebaseAccountService() {
     },
 
     async saveProfile(uid, value, now) {
-      const profile = profileRef(uid)
-      return db.runTransaction(async transaction => {
+      const photos = previewPhotos(uid)
+      const profile = profileRef(uid, photos)
+      const { photo, ...fields } = value
+      const stored = photos ? { ...fields, photoId: await photos.upload(photo) } : value
+      const { document, previous } = await db.runTransaction(async transaction => {
         const existing = await transaction.get(profile)
         const document = {
-          ...value,
+          ...stored,
           status: 'private',
           updatedAt: now,
-          ...(existing.exists ? {} : { createdAt: now }),
+          createdAt: existing.data()?.createdAt ?? now,
         }
         transaction.set(profile, document)
-        return document
+        return { document, previous: existing.data()?.photoId }
       })
+      if (!photos) return document
+      if (previous && previous !== stored.photoId) {
+        await photos.remove(previous).catch(() => console.warn('Preview photo cleanup required.'))
+      }
+      return { ...value, status: document.status, updatedAt: document.updatedAt }
     },
   }
 
