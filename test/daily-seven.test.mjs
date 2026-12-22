@@ -130,7 +130,8 @@ test('Daily Seven API requires same-origin verified sign-in and rate-limits read
     },
   }, result)
   assert.equal(result.statusCode, 200)
-  assert.deepEqual(result.body, { profiles: [] })
+  assert.deepEqual(result.body, { availability: 'pilot_closed', profiles: [] })
   assert.equal(result.headers['Cache-Control'], 'no-store')
-  assert.deepEqual(calls.at(-1), ['daily', 'viewer', now])
+  assert.equal(calls.at(-1)[0], 'limit')
+  assert.equal(calls.some(([operation]) => operation === 'daily'), false)
 })

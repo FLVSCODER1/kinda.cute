@@ -94,17 +94,37 @@
         <p id="profile-status" class="footnote" role="status" aria-live="polite">
           Your profile stays private and is not shown to other people.
         </p>
+        <button id="cancel-edit" hidden type="button" class="mode-switch">Cancel editing</button>
         <button id="sign-out" class="mode-switch" type="button">Sign out</button>
       </section>
       <section id="daily-seven-panel" class="welcome" aria-labelledby="daily-seven-title" hidden>
-        <p class="eyebrow">Daily Seven</p>
-        <h1 id="daily-seven-title">Your next<br /><span>chapter.</span></h1>
-        <p id="daily-seven-summary" class="description"></p>
-        <p id="daily-seven-status" class="field-status" role="status" aria-live="polite"></p>
-        <div id="daily-seven-cards" class="daily-seven-cards"></div>
+        <nav class="home-nav" aria-label="Account">
+          <button type="button" data-view="pack" aria-pressed="true">Daily Seven</button>
+          <button type="button" data-view="me" aria-pressed="false">Me</button>
+          <button type="button" data-view="review" aria-pressed="false">Review</button>
+        </nav>
+        <h1 id="daily-seven-title">Daily Seven</h1>
+        <div id="pack-view">
+          <p id="daily-seven-status" class="field-status" role="status"></p>
+          <button id="open-pack" class="private-pack" type="button">
+            <span>kinda.</span>Preview my card
+          </button>
+          <p class="field-status">Only you can see this preview. It uses your own profile.</p>
+        </div>
+        <div id="me-view" hidden>
+          <div id="daily-seven-cards" class="daily-seven-cards"></div>
+          <p id="daily-seven-summary" class="field-status"></p>
+          <button id="edit-profile" class="mode-switch" type="button">Edit profile</button>
+        </div>
+        <div id="review-view" hidden>
+          <h2>Age &amp; enrollment</h2>
+          <p id="enrollment-status" class="field-status" role="status"></p>
+          <button hidden id="request-enrollment" class="mode-switch" type="button">Request school check</button>
+          <h2>Photo identity</h2>
         <div class="verification-entry">
           <p id="verification-status" class="field-status" role="status" aria-live="polite"></p>
-          <button id="start-verification" class="mode-switch" type="button">Request manual identity review</button>
+          <button id="refresh-review" class="mode-switch" type="button">Refresh status</button>
+          <button hidden id="start-verification" class="mode-switch" type="button">Request manual identity review</button>
         </div>
         <section id="verification-capture" class="verification-capture" aria-labelledby="verification-title" hidden>
           <h2 id="verification-title">Take a new photo</h2>
@@ -124,8 +144,8 @@
             <button id="cancel-verification" class="mode-switch" type="button">Cancel</button>
           </div>
         </section>
+        </div>
         <div class="daily-seven-actions">
-          <button id="edit-profile" class="mode-switch" type="button">Edit profile</button>
           <button id="daily-sign-out" class="mode-switch" type="button">Sign out</button>
         </div>
       </section>
@@ -133,6 +153,9 @@
         <p class="eyebrow">Authorized reviewers only</p>
         <h1 id="review-title">Identity<br /><span>review queue.</span></h1>
         <p class="description">Compare the submitted photo and one-time code against the authorized school source. Do not download or retain copies.</p>
+        <h2>School checks</h2>
+        <div id="school-queue" role="status"></div>
+        <h2>Photo checks</h2>
         <p id="review-status" class="field-status" role="status" aria-live="polite"></p>
         <div id="review-requests" class="review-requests"></div>
         <button id="review-sign-out" class="mode-switch" type="button">Sign out</button>

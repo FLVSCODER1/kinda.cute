@@ -1,0 +1,35 @@
+import { getFirebaseAccountService } from '../server/firebase-admin.mjs'
+import { FirebaseIdentityError } from '../server/firebase-identity.mjs'
+import { enrollmentWorkflow } from '../server/enrollment-review.mjs'
+
+export function createEnrollmentHandler({ lookup, getService = getFirebaseAccountService } = {}) {
+  return async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store')
+    res.setHeader('Cross-Origin-Resource-Policy', 'same-origin')
+    const reply = (code, status) => res.status(code).json({ status })
+    // No production connector until school authorization and staging review.
+    if (!lookup) return reply(503, 'unavailable')
+    if (!['POST', 'GET'].includes(req.method)) return reply(405, 'invalid')
+    if (req.headers['sec-fetch-site'] === 'cross-site' ||
+        (req.headers.origin && req.headers.origin !== 'https://' + req.headers.host)) return reply(403, 'denied')
+    if (req.url?.includes('?')) return reply(400, 'invalid')
+    const token = req.headers.authorization?.match(/^Bearer (\S+)$/u)?.[1]
+    if (!token) return reply(401, 'denied')
+    const input = req.method === 'POST' ? req.body : null
+    if (req.method === 'POST' && (req.headers['content-type']?.split(';')[0] !== 'application/json' ||
+        !input || typeof input !== 'object' || Array.isArray(input))) return reply(400, 'invalid')
+    try {
+      const service = getService()
+      const run = enrollmentWorkflow({ ...service, lookup })
+      const result = await run(token, input)
+      if (!result) return reply(403, 'denied')
+      return res.status(200).json(result)
+    } catch (error) {
+      if (error instanceof FirebaseIdentityError) return reply(error.status, 'denied')
+      return reply(503, 'unavailable')
+    }
+  }
+}
+
+export const config = { api: { bodyParser: { sizeLimit: '1kb' } } }
+export default createEnrollmentHandler()

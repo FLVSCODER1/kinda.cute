@@ -136,6 +136,13 @@ function clearSession(message = '') {
   selectedPhoto = ''
   selectedInterests = []
   currentProfile = null
+  dailySevenCards.replaceChildren()
+  dailySevenSummary.textContent = ''
+  verificationStatus.textContent = ''
+  reviewVersion++
+  enrollmentVersion++
+  document.querySelector('#school-queue').replaceChildren()
+  document.querySelector('#enrollment-status').textContent = ''
   accountRole = 'student'
   verificationChallenge = null
   profileMode = 'setup'
@@ -232,6 +239,7 @@ function showProfileStep(index) {
 }
 
 function showProfileForm(mode, profile = null) {
+  document.querySelector('#cancel-edit').hidden = mode !== 'edit'
   profileMode = mode
   currentProfile = profile
   authPanel.hidden = true
@@ -313,7 +321,9 @@ function clearReviewImages() {
   reviewImageUrls = []
 }
 
+let reviewVersion = 0
 async function loadVerificationStatus() {
+  const version = ++reviewVersion
   startVerification.hidden = true
   verificationStatus.textContent = 'Checking identity-review status...'
   try {
@@ -322,6 +332,7 @@ async function loadVerificationStatus() {
       cache: 'no-store',
     })
     const body = await response.json().catch(() => ({}))
+    if (version !== reviewVersion) return
     if (response.status === 401) {
       clearSession('Your sign-in expired. Please sign in again.')
       return
@@ -345,7 +356,7 @@ async function loadVerificationStatus() {
       startVerification.hidden = false
     }
   } catch {
-    verificationStatus.textContent = 'Could not reach identity review.'
+    if (version === reviewVersion) verificationStatus.textContent = 'Could not reach identity review.'
   }
 }
 
@@ -590,7 +601,59 @@ function renderReviewQueue(requests) {
   }
 }
 
+let enrollmentVersion = 0
+async function schoolCheck(action = null) {
+  const version = ++enrollmentVersion
+  const staff = accountRole === 'reviewer'
+  const output = document.querySelector(staff ? '#school-queue' : '#enrollment-status')
+  const request = document.querySelector('#request-enrollment')
+  request.hidden = true
+  output.textContent = 'Checking availability…'
+  try {
+    const response = await fetch('/api/enrollment', {
+      method: action ? 'POST' : 'GET',
+      headers: { Authorization: 'Bearer ' + idToken, 'Content-Type': 'application/json' },
+      cache: 'no-store',
+      ...(action ? { body: JSON.stringify(action) } : {}),
+    })
+    const data = await response.json()
+    if (version !== enrollmentVersion) return
+    if (response.status === 401) return clearSession('Please sign in again.')
+    if (!response.ok) {
+      output.textContent = data.status === 'unavailable'
+        ? 'School checks are not available yet. No documents or additional photos are needed.'
+        : 'Check unavailable. A complete private profile and approved photo review are required.'
+      return
+    }
+    if (staff) {
+      if (action) return schoolCheck()
+      output.textContent = data.requests.length ? 'Compare each pending request with the authorized school source.' : 'No school checks pending.'
+      for (const item of data.requests) {
+        const button = document.createElement('button')
+        button.type = 'button'
+        button.className = 'mode-switch'
+        button.textContent = 'Check request ' + item.requestId.slice(0, 8)
+        button.addEventListener('click', () => schoolCheck({ action: 'check', uid: item.uid, requestId: item.requestId }))
+        output.append(button)
+      }
+      return
+    }
+    const labels = {
+      available: 'After photo approval, request a comparison of your name, birthday and school email with authorized school records.',
+      pending: 'School check requested. A reviewer will check your age and enrollment.',
+      unconfirmed: 'We could not confirm your records. You can request another check after 24 hours.',
+      verified: 'Age and current enrollment confirmed. Discovery still requires a separate moderation review.',
+    }
+    output.textContent = labels[data.status] || 'School check unavailable.'
+    request.hidden = !['available', 'unconfirmed'].includes(data.status)
+  } catch {
+    if (version === enrollmentVersion) output.textContent = 'Unable to reach the school check service.'
+  }
+}
+document.querySelector('#request-enrollment').addEventListener('click', () => schoolCheck({ action: 'request' }))
+
 async function loadReviewerQueue() {
+  void schoolCheck()
   authPanel.hidden = true
   setupPanel.hidden = true
   dailySevenPanel.hidden = true
@@ -617,16 +680,56 @@ async function loadReviewerQueue() {
   }
 }
 
-async function showDailySeven(profile = currentProfile) {
+const views = document.querySelectorAll('.home-nav button')
+const reviewView = document.querySelector('#review-view')
+function refreshReview() {
+  if (idToken && !dailySevenPanel.hidden && !reviewView.hidden &&
+      verificationCapture.hidden && !startVerification.disabled) {
+    void loadVerificationStatus()
+    void schoolCheck()
+  }
+}
+
+function selectView(view) {
+  for (const button of views) {
+    const selected = button.dataset.view === view
+    button.setAttribute('aria-pressed', String(selected))
+    document.getElementById(button.dataset.view + '-view').hidden = !selected
+    if (selected) {
+      document.querySelector('#daily-seven-title').textContent = button.textContent
+      document.title = 'kinda. · ' + button.textContent
+    }
+  }
+  refreshReview()
+}
+
+for (const button of views) button.addEventListener('click', () => selectView(button.dataset.view))
+document.querySelector('#open-pack').addEventListener('click', () => {
+  selectView('me')
+  document.querySelector('[data-view="me"]').focus()
+})
+document.querySelector('#refresh-review').addEventListener('click', refreshReview)
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) refreshReview()
+})
+document.querySelector('#cancel-edit').addEventListener('click', () => {
+  if (!idToken || profileSubmit.disabled) return
+  photoController?.abort()
+  void showDailySeven(currentProfile, 'me')
+})
+
+async function showDailySeven(profile = currentProfile, view = 'pack') {
+  const session = idToken
   currentProfile = profile
   setupPanel.hidden = true
   authPanel.hidden = true
   reviewPanel.hidden = true
   dailySevenPanel.hidden = false
-  dailySevenSummary.textContent = `You're signed in${Number.isInteger(profile?.age) ? ` · age ${profile.age} (self-reported)` : ''}. Your profile is private unless you opt in and pass the required eligibility and moderation review.`
-  dailySevenStatus.textContent = 'Loading verified, opted-in profiles...'
-  dailySevenCards.replaceChildren()
-  document.title = 'kinda. · Daily Seven'
+  dailySevenSummary.textContent = 'Private preview · Age is self-reported. ' +
+    (profile.discoverable ? 'You opted in for future review.' : 'Discovery is off.')
+  dailySevenStatus.textContent = 'Checking pilot availability…'
+  renderDailySeven([profile])
+  selectView(view)
 
   try {
     const response = await fetch('/api/daily-seven', {
@@ -634,6 +737,7 @@ async function showDailySeven(profile = currentProfile) {
       cache: 'no-store',
     })
     const body = await response.json().catch(() => ({}))
+    if (!session || session !== idToken) return
     if (response.status === 401) {
       clearSession('Your sign-in expired. Please sign in again.')
       return
@@ -642,15 +746,12 @@ async function showDailySeven(profile = currentProfile) {
       dailySevenStatus.textContent = body.error || 'Daily Seven is temporarily unavailable.'
       return
     }
-    const profiles = Array.isArray(body.profiles) ? body.profiles : []
-    renderDailySeven(profiles)
-    dailySevenStatus.textContent = dailySevenCards.childElementCount
-      ? `Here are ${dailySevenCards.childElementCount} reviewed profiles for today.`
-      : 'No verified, reviewed, opted-in profiles are available yet. Your profile remains private.'
+    dailySevenStatus.textContent = body.availability === 'pilot_closed'
+      ? 'Discovery isn’t open yet. Photo approval won’t unlock it. Check your status under Review.'
+      : 'Discovery is unavailable.'
   } catch {
-    dailySevenStatus.textContent = 'Could not reach Daily Seven right now.'
+    if (session === idToken) dailySevenStatus.textContent = 'Could not reach Daily Seven right now.'
   }
-  await loadVerificationStatus()
 }
 
 photoInput.addEventListener('change', async () => {
@@ -859,7 +960,7 @@ profileForm?.addEventListener('submit', async event => {
     selectedPhoto = ''
     photoInput.value = ''
     renderProfilePhoto(storedPhoto)
-    await showDailySeven(body.profile)
+    await showDailySeven(body.profile, 'me')
   } catch {
     profileStatus.textContent = 'Could not reach the profile service.'
   } finally {

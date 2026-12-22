@@ -3,9 +3,7 @@
 This backend follows the server-only Firebase Admin pattern used by
 `FLVSCODER1/linkup-app-v1`, while keeping kinda.'s product model separate.
 There are no match or chat endpoints in this foundation. The Daily Seven
-endpoint returns only server-approved, opted-in profiles backed by trusted
-eligibility evidence; it returns no profiles until those server-side records
-exist.
+endpoint explicitly returns pilot_closed and no peer data.
 
 ## What exists
 
@@ -25,10 +23,7 @@ exist.
   date of birth on the private profile; the API returns
   only the calculated age, never the date itself. Editing cannot change it.
 - `api/daily-seven.mjs` is a read-only, authenticated recommendation endpoint.
-  It reads candidate projections from `discoverableProfiles` and trusted
-  evidence from `verifiedEligibility`. Candidates must be verified, age-
-  compatible, opted in and approved. Ranking weights equivalent interests;
-  self-reported age is never an eligibility signal.
+  Its launch guard returns no peer profiles even when test data exists.
 - `api/verification-challenge.mjs`, `api/verification.mjs`, and
   `api/verification-review.mjs` support optional human identity review. A
   student gets a one-time code, takes a new JPEG with the code visible, and
@@ -175,7 +170,7 @@ When changing claims, preserve other existing claims and revoke refresh tokens
 so old role tokens stop working. Keep reviewer accounts and the school source
 access limited to authorized staff.
 
-The review page displays the submitted verified account email, profile first
+The review page displays the submitted verified account email, profile full
 name, server submission time, random code and original JPEG. Reviewers compare
 the person/code against the school source manually; the app does not connect to
 that source. The original may contain location/device metadata. Students are
@@ -224,3 +219,28 @@ Use only synthetic images: writes across providers are not atomic. Failed
 commits or failed deletes can leave assets behind. Reconcile kinda/preview
 against previewPhotoDrafts after testing. Require durable cleanup, erasure,
 moderation and retention review before expanding beyond this test.
+
+### Age and enrollment review (not enabled for live accounts)
+
+The Review tab uses /api/enrollment. The default handler returns unavailable
+before opening Firebase. Never accept evidence or a reviewer UID from a browser.
+Use only synthetic fixtures until authorized school access, reviewer scope,
+consent, data retention and the launch checklist are approved.
+
+1. After photo approval a verified student with a complete private profile may
+   request a check. A pending enrollmentReviews/{uid} request expires logically
+   after seven days. This is not physical deletion; establish retention before use.
+2. The same non-student Firebase moderator signs in with the existing
+   verificationReviewer claim in both token and current account. The queue
+   exposes opaque IDs, not records. Check requests are bound to a request ID.
+3. A future server-only lookup(email) must return a current authoritative
+   record matching the compareEnrollment contract. Throw on outages, not
+   "no match". Never substitute student input, uploaded IDs, a photo decision
+   or manual Firebase flags. No connector, credentials or role changes ship here.
+4. The transaction rechecks the request and profile, preserves holds and records
+   reviewedBy from the moderator session. Evidence expires at the earliest of
+   90 days, source validity or graduation. Unconfirmed checks allow retry after
+   a day. A positive result does not publish a profile or enable interaction.
+5. Before activation, test real permission revocation, school withdrawal,
+   changes to account email, deletion and expiry in isolated staging. Establish
+   a live revocation feed and audit retention; a snapshot is not ongoing proof.
