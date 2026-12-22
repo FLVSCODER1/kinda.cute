@@ -13,7 +13,7 @@ test('challenge reads only the name with a supported Firestore operation', async
     collection,
     async getAll(ref, options) {
       assert.equal(ref.path, 'profiles/' + ref.id)
-      assert.deepEqual(options.fieldMask, ['displayName'])
+      assert.deepEqual(options.fieldMask, ['displayName', 'lastName'])
       return [{ exists: ref.id === 'present', data: () => ({ displayName: 'Fixture' }) }]
     },
   })
@@ -75,18 +75,22 @@ test('large captures round-trip privately; incomplete or stale parts fail closed
         getAll: (...refs) => refs.map(snapshot),
         set: (ref, data) => rows.set(ref.path, data),
         delete: ref => rows.delete(ref.path),
-        update: (ref, data) => rows.set(ref.path, data),
+        update: (ref, data) => rows.set(ref.path, { ...rows.get(ref.path), ...data }),
       })
     },
   })
+  const profile = 'profiles/' + uid
+  rows.set(profile, { displayName: 'Kai', lastName: 'Lee' })
   const bytes = Buffer.alloc(2097152)
   bytes.writeUInt16BE(0xffd8, 0)
   bytes.writeUInt16BE(0xffd9, bytes.length - 2)
   const photo = 'data:image/jpeg;base64,' + bytes.toString('base64')
   assert.equal(await store.createVerificationRequest(uid, { challengeId: 'one', photo, expiresAt: 100 }, 1), true)
-  assert.equal(rows.size, 4)
+  assert.equal(rows.size, 5)
   assert.equal(rows.get(path).photo, undefined)
-  for (const row of rows.values()) {
+  assert.equal(rows.get(path).displayName, 'Kai Lee')
+  for (const [id, row] of rows) {
+    if (id === profile) continue
     assert.ok(Buffer.byteLength(JSON.stringify(row)) < 1024 * 1024)
     assert.equal(row.expiresAt.getTime(), 100)
   }
@@ -100,8 +104,45 @@ test('large captures round-trip privately; incomplete or stale parts fail closed
   assert.equal(await store.getPendingVerificationPhoto(uid, 2), null)
   rows.set(key, part)
   await store.decideVerificationRequest(uid, 'reviewer', 'rejected', 3)
-  assert.deepEqual([...rows.keys()], [path])
+  assert.deepEqual([...rows.keys()], [profile, path])
+  assert.equal(rows.get(profile).photoVerified, false)
   assert.equal(await store.getPendingVerificationPhoto(uid, 4), null)
   rows.set(path, { status: 'pending', expiresAt: new Date(100), photo: 'legacy' })
   assert.equal(await store.getPendingVerificationPhoto(uid, 5), 'legacy')
+})
+
+test('private profile owns DOB and only a matching review can set photoVerified', async () => {
+  const rows = new Map()
+  const snapshot = ref => ({ exists: rows.has(ref.path), data: () => rows.get(ref.path) })
+  const store = createAccountStore({
+    collection,
+    async runTransaction(work) {
+      return work({
+        get: snapshot,
+        set: (ref, data) => rows.set(ref.path, data),
+        update: (ref, data) => rows.set(ref.path, { ...rows.get(ref.path), ...data }),
+      })
+    },
+  })
+  const name = { displayName: 'Kai', firstName: 'Kai', lastName: 'Lee' }
+  const dob = Date.UTC(2009, 11, 21)
+  await store.createProfile('new', name, dob, 1)
+  assert.deepEqual([...rows.keys()], ['profiles/new'])
+  assert.equal(rows.get('profiles/new').birthDate, dob)
+  assert.equal(rows.get('profiles/new').photoVerified, false)
+  assert.equal(await store.createProfile('new', name, dob + 1, 2), null)
+  const request = { status: 'pending', displayName: 'Kai Lee', expiresAt: new Date(100) }
+  rows.set('identityVerificationRequests/new', { ...request, displayName: 'Someone Else' })
+  assert.equal(await store.decideVerificationRequest('new', 'staff', 'approved', 3), null)
+  rows.set('identityVerificationRequests/new', request)
+  await store.decideVerificationRequest('new', 'staff', 'approved', 4)
+  assert.equal(rows.get('profiles/new').photoVerified, true)
+  assert.equal((await store.saveProfile('new', { ...name, lastName: 'Other' }, 5)).nameLocked, true)
+  assert.equal((await store.saveProfile('new', name, 6)).photoVerified, true)
+  rows.set('profiles/old', { displayName: 'Kai' })
+  rows.set('accountSetup/old', { birthDate: dob })
+  await store.saveProfile('old', name, 7)
+  assert.equal(rows.get('profiles/old').birthDate, dob)
+  assert.equal(rows.get('profiles/old').photoVerified, false)
+  assert.equal(rows.get('accountSetup/old').birthDate, dob)
 })

@@ -70,7 +70,8 @@ export function createVerificationService({
       const { uid } = await identity(auth, idToken, 'student')
       const now = clock()
       const profile = await store.getProfileName(uid)
-      if (!profile || typeof profile.displayName !== 'string' || !profile.displayName.trim()) {
+      if (!profile || typeof profile.displayName !== 'string' || !profile.displayName.trim() ||
+          !profile.lastName?.trim()) {
         throw new VerificationError(409, 'Complete your private profile setup before requesting review.')
       }
       const allowed = await store.consumeRateLimit(
@@ -105,12 +106,10 @@ export function createVerificationService({
           !photoBytes(input.photo)) {
         throw new VerificationError(400, 'Submit a valid new JPEG capture and its challenge.')
       }
-      const profile = await store.getProfileName(uid)
       const now = clock()
       const result = await store.createVerificationRequest(uid, {
         challengeId: input.challengeId,
         email,
-        displayName: typeof profile?.displayName === 'string' ? profile.displayName : '',
         photo: input.photo,
         expiresAt: now + REQUEST_LIFETIME,
       }, now)
@@ -154,6 +153,7 @@ export function createVerificationService({
           !['approved', 'rejected'].includes(input.decision)) {
         throw new VerificationError(400, 'Choose an available request and a valid decision.')
       }
+      if (input.uid === uid) throw new VerificationError(403, 'You cannot review your own account.')
       const decided = await store.decideVerificationRequest(input.uid, uid, input.decision, now)
       if (!decided) throw new VerificationError(409, 'That request is no longer pending.')
       return { status: input.decision, reviewedAt: decided.reviewedAt }

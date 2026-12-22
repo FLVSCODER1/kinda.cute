@@ -22,7 +22,7 @@ exist.
   not persist it or the refresh token. Reloading requires signing in again.
 - `api/profile.mjs` is a Vercel Node function with `GET`, one-time `POST`
   setup, and `PUT` profile-edit operations. Initial setup stores a self-reported
-  date of birth in a separate private `accountSetup` document; the API returns
+  date of birth on the private profile; the API returns
   only the calculated age, never the date itself. Editing cannot change it.
 - `api/daily-seven.mjs` is a read-only, authenticated recommendation endpoint.
   It reads candidate projections from `discoverableProfiles` and trusted
@@ -102,11 +102,17 @@ The browser never reads or writes these collections. The shipped
 `firestore.rules` denies all direct client access; Vercel functions use the
 Firebase Admin SDK.
 
-- `accountSetup/{uid}`: `birthDate` (UTC milliseconds) and `createdAt`. This
-  holds the one-time self-reported date privately; profile responses expose
-  only calculated age. It is not eligibility evidence.
-- `profiles/{uid}`: private editable profile draft, including `discoverable`
-  consent.
+- `profiles/{uid}`: private draft including discovery consent, `firstName`
+  (also `displayName`), `lastName`, immutable self-reported `birthDate` (UTC
+  milliseconds), and server-only `photoVerified`. New profiles start false.
+  The reviewer sees the full name; approval sets true atomically with the
+  decision. Do not edit the flag manually: the review request is authoritative.
+  Neither names nor photo approval establish enrollment or verified age.
+- `accountSetup/{uid}`: legacy fallback only. Saving a profile copies its
+  original date and reflects the existing review decision without deleting
+  legacy records. Add a missing surname via Edit profile before requesting
+  review. Older first-name-only pending requests need rejection and resubmission.
+  Keep surnames and dates out of discovery projections.
 - `backendRateLimits/{keyed-id}`: server-managed rate-limit windows.
 - `identityVerificationChallenges/{uid}`: server-only one-time code and
   creation/expiry timestamps; the code expires after 10 minutes and is consumed

@@ -240,6 +240,7 @@ function showProfileForm(mode, profile = null) {
   setupPanel.hidden = false
   profileForm.reset()
   profileForm.elements.displayName.value = profile?.displayName ?? ''
+  profileForm.elements.lastName.value = profile?.lastName ?? ''
   bioInput.value = profile?.bio ?? ''
   discoverableInput.checked = profile?.discoverable === true
   storedPhoto = profile?.photo ?? ''
@@ -334,6 +335,8 @@ async function loadVerificationStatus() {
       verificationStatus.textContent = 'Your private photo is awaiting manual review.'
     } else if (status === 'approved') {
       verificationStatus.textContent = 'Identity review approved. This does not by itself verify age or enrollment.'
+    } else if (!currentProfile?.lastName) {
+      verificationStatus.textContent = 'Choose Edit profile and add your last name before requesting identity review.'
     } else if (status === 'rejected') {
       verificationStatus.textContent = 'The reviewer could not confirm the match. You may request another review.'
       startVerification.hidden = false
@@ -825,6 +828,7 @@ profileForm?.addEventListener('submit', async event => {
   profileStatus.textContent = 'Saving your profile...'
   const form = new FormData(profileForm)
   const payload = {
+    lastName: String(form.get('lastName') ?? ''),
     displayName: String(form.get('displayName') ?? ''),
     bio: String(form.get('bio') ?? ''),
     interests: selectedInterests,

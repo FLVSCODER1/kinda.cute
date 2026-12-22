@@ -45,7 +45,10 @@
         <form id="profile-form" class="account-form">
           <section class="profile-step" data-step="0">
             <label for="profile-name">First name</label>
-            <input id="profile-name" name="displayName" maxlength="32" autocomplete="nickname" required />
+            <input id="profile-name" name="displayName" maxlength="32" autocomplete="given-name" required />
+            <label for="profile-last-name">Last name</label>
+            <input id="profile-last-name" name="lastName" maxlength="64" autocomplete="family-name" required />
+            <small>Use your name as it appears on school records. Your last name is private and shared with authorized reviewers, not other students.</small>
             <div id="birth-date-field">
               <label for="profile-birth-date">Date of birth</label>
               <input id="profile-birth-date" name="birthDate" type="date" autocomplete="bday" required />

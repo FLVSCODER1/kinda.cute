@@ -57,10 +57,7 @@ export function createAccountStore(db) {
   const store = {
     async getProfile(uid) {
       const photos = previewPhotos(uid)
-      const [snapshot, setup] = await Promise.all([
-        profileRef(uid, photos).get(),
-        setupRef(uid).get(),
-      ])
+      const snapshot = await profileRef(uid, photos).get()
       if (!snapshot.exists) return null
       const draft = snapshot.data()
       let profile = draft
@@ -68,12 +65,12 @@ export function createAccountStore(db) {
         const { photoId, ...fields } = draft
         profile = { ...fields, photo: await photos.read(photoId) }
       }
-      return { ...profile, birthDate: setup.data()?.birthDate }
+      return { ...profile, birthDate: profile.birthDate ?? (await setupRef(uid).get()).data()?.birthDate }
     },
 
     async getProfileName(uid) {
       const [snapshot] = await db.getAll(profileRef(uid, previewPhotos(uid)), {
-        fieldMask: ['displayName'],
+        fieldMask: ['displayName', 'lastName'],
       })
       return snapshot.exists ? snapshot.data() : null
     },
@@ -139,6 +136,10 @@ export function createAccountStore(db) {
             !Number.isSafeInteger(input.expiresAt) || input.expiresAt <= now ||
             current?.status === 'approved' ||
             (current?.status === 'pending' && timestampMillis(current.expiresAt) > now)) return false
+        const profile = profileRef(uid, previewPhotos(uid))
+        const identity = (await transaction.get(profile)).data()
+        if (!identity?.displayName || !identity.lastName) return false
+        transaction.update(profile, { photoVerified: false })
         const split = input.photo.length > 900_000
         if (split) {
           const width = Math.ceil(input.photo.length / 3)
@@ -155,7 +156,7 @@ export function createAccountStore(db) {
         transaction.set(request, {
           uid,
           email: input.email,
-          displayName: input.displayName,
+          displayName: identity.displayName + ' ' + identity.lastName,
           code: challenge.code,
           ...(split ? { photoKey: input.challengeId } : { photo: input.photo }),
           status: 'pending',
@@ -248,6 +249,11 @@ export function createAccountStore(db) {
         const current = snapshot.data()
         if (!snapshot.exists || current.status !== 'pending' ||
             timestampMillis(current.expiresAt) <= now) return null
+        const profile = profileRef(uid, previewPhotos(uid))
+        const identity = (await transaction.get(profile)).data()
+        if (decision === 'approved' && (!identity?.lastName ||
+            current.displayName !== identity.displayName + ' ' + identity.lastName)) return null
+        if (identity) transaction.update(profile, { photoVerified: decision === 'approved' })
         removeParts(transaction, request, current)
         transaction.update(request, {
           status: decision,
@@ -301,18 +307,16 @@ export function createAccountStore(db) {
             transaction.get(profile),
             transaction.get(setup),
           ])
-          if (existingSetup.exists) return null
+          if (existingSetup.exists || existing.data()?.birthDate != null) return null
           const document = {
             ...stored,
+            birthDate,
+            photoVerified: false,
             status: 'private',
             updatedAt: now,
             createdAt: existing.data()?.createdAt ?? now,
           }
           transaction.set(profile, document)
-          transaction.create(setup, {
-            birthDate,
-            createdAt: existing.data()?.createdAt ?? now,
-          })
           return {
             document,
             previous: existing.data()?.photoId,
@@ -333,6 +337,7 @@ export function createAccountStore(db) {
       return {
         ...value,
         birthDate,
+        photoVerified: false,
         status: result.document.status,
         updatedAt: result.document.updatedAt,
       }
@@ -344,36 +349,40 @@ export function createAccountStore(db) {
       const setup = setupRef(uid)
       const { photo, ...fields } = value
       const stored = photos ? { ...fields, photoId: await photos.upload(photo) } : value
-      const { document, previous, birthDate } = await db.runTransaction(async transaction => {
-        const [existing, existingSetup] = await Promise.all([
-          transaction.get(profile),
-          transaction.get(setup),
-        ])
-        if (!existingSetup.exists || !Number.isSafeInteger(existingSetup.data()?.birthDate)) {
-          return { document: null }
-        }
+      const { document, previous, birthDate, nameLocked } = await db.runTransaction(async transaction => {
+        const current = (await transaction.get(profile)).data()
+        if (!current) return { document: null }
+        const birthDate = current.birthDate ?? (await transaction.get(setup)).data()?.birthDate
+        if (!Number.isSafeInteger(birthDate)) return { document: null }
+        const review = (await transaction.get(verificationRequestRef(uid))).data()
+        const locked = review?.status === 'approved' ||
+          (review?.status === 'pending' && timestampMillis(review.expiresAt) > now)
+        if (locked && (current.displayName !== value.displayName ||
+            (current.lastName && current.lastName !== value.lastName))) return { nameLocked: true }
         const document = {
           ...stored,
+          birthDate,
+          photoVerified: review?.status === 'approved',
           status: 'private',
           updatedAt: now,
-          createdAt: existing.data()?.createdAt ?? now,
+          createdAt: current.createdAt ?? now,
         }
         transaction.set(profile, document)
         return {
           document,
-          previous: existing.data()?.photoId,
-          birthDate: existingSetup.data().birthDate,
+          previous: current.photoId,
+          birthDate,
         }
       })
       if (!document) {
         if (photos) await photos.remove(stored.photoId).catch(() => console.warn('Preview photo cleanup required.'))
-        return null
+        return nameLocked ? { nameLocked } : null
       }
       if (!photos) return { ...document, birthDate }
       if (previous && previous !== stored.photoId) {
         await photos.remove(previous).catch(() => console.warn('Preview photo cleanup required.'))
       }
-      return { ...value, birthDate, status: document.status, updatedAt: document.updatedAt }
+      return { ...value, birthDate, photoVerified: document.photoVerified, status: document.status, updatedAt: document.updatedAt }
     },
   }
 

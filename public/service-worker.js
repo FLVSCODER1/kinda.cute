@@ -1,4 +1,4 @@
-const CACHE = 'kinda-app-shell-v8'
+const CACHE = 'kinda-app-shell-v9'
 const PREVIEW_ASSETS = []
 const SHELL = [
   '/',

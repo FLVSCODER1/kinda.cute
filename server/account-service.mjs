@@ -19,12 +19,12 @@ export function validateProfile(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     return { valid: false, error: 'Profile must be an object.' }
   }
-  const allowed = new Set(['displayName', 'bio', 'interests', 'photo', 'discoverable'])
+  const allowed = new Set(['displayName', 'lastName', 'bio', 'interests', 'photo', 'discoverable'])
   if (Object.keys(value).some(key => !allowed.has(key))) {
     return { valid: false, error: 'Profile contains unsupported fields.' }
   }
 
-  const { displayName, interests, photo } = value
+  const { displayName, lastName, interests, photo } = value
   const discoverable = value.discoverable ?? false
   const bio = value.bio ?? ''
   if (typeof discoverable !== 'boolean') {
@@ -33,6 +33,10 @@ export function validateProfile(value) {
   if (typeof displayName !== 'string' || displayName.trim().length < 1 ||
       displayName.trim().length > 32 || /[<>]/u.test(displayName)) {
     return { valid: false, error: 'Name must be 1–32 characters.' }
+  }
+  if (typeof lastName !== 'string' || lastName.trim().length > 64 ||
+      !/^[\p{L}][\p{L}\p{M} .’'\-]*$/u.test(lastName.trim()) || hasContact(lastName)) {
+    return { valid: false, error: 'Enter your last name as shown on school records (up to 64 characters).' }
   }
   if (typeof bio !== 'string' || bio.length > 300 || /[<>]/u.test(bio)) {
     return { valid: false, error: 'Bio must be 300 characters or fewer.' }
@@ -50,6 +54,8 @@ export function validateProfile(value) {
     valid: true,
     value: {
       displayName: displayName.trim(),
+      firstName: displayName.trim(),
+      lastName: lastName.trim(),
       bio: bio.trim(),
       interests: uniqueInterests,
       photo,
@@ -174,6 +180,7 @@ export function createAccountService({ auth, store, clock = Date.now }) {
         throw new AccountError(400, 'Remove contact details and links from your profile.')
       }
       const saved = await store.saveProfile(uid, result.value, now)
+      if (saved?.nameLocked) throw new AccountError(409, 'Names cannot change during or after an approved review.')
       if (!saved) throw new AccountError(503, 'Profile storage is temporarily unavailable.')
       return publicProfile(saved, now)
     },
