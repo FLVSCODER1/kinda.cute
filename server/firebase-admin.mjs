@@ -43,7 +43,7 @@ export function getFirebaseAccountService() {
   const app = getAdminApp()
   const db = getFirestore(app)
   const auth = getAuth(app)
-  return { auth, store: createAccountStore(db) }
+  return { auth, db, store: createAccountStore(db) }
 }
 
 export function createAccountStore(db) {

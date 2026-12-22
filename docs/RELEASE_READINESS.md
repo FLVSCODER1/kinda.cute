@@ -4,11 +4,11 @@ Status: **not approved for public launch**
 
 Production serves an installable app with email/password account creation,
 verified sign-in, short first-time profile setup, profile editing, and a
-read-only Daily Seven screen. Daily Seven contains no fictional cards; it reads
-only reviewed, opted-in candidates from a server-managed projection. The
-current backend has no trusted eligibility provider or projection publisher,
-so no real candidates are returned. The old fictional Daily Seven and
-enrollment lab remain protected-preview-only.
+private Daily Seven card preview. Me shows only the signed-in owner's card.
+Review reloads on entry, manual refresh and return to the tab outside capture.
+The authenticated Daily Seven endpoint returns pilot_closed without reading
+any peer profiles. Keep this guard until all launch gates below are satisfied.
+The fictional deck and enrollment lab remain protected-preview-only.
 
 ## Implemented and tested
 
@@ -38,7 +38,8 @@ the deployed project.
 
 ## Required before live enrollment
 
-1. Add a production eligibility adapter that supplies trusted age and current
+1. Connect the disabled enrollment review workflow to an approved production
+   eligibility adapter that supplies trusted age and current
    enrollment evidence; a self-reported birth date or identity-photo match is
    not sufficient.
 2. Add a server-side publisher for `discoverableProfiles` that requires current
