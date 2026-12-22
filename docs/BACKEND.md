@@ -133,7 +133,10 @@ Configure Firestore TTL on the `expiresAt` timestamp field for the
 `identityVerificationChallenges` and `identityVerificationRequests` collection
 groups. The API also removes expired pending requests when review/status
 operations run, but TTL is required so abandoned submissions are deleted even
-when nobody returns to the app. Challenge lifetime is 10 minutes; pending
+when nobody returns to the app. Each account can request a verification code
+six times per 24-hour window starting with its first request. Retrying a photo
+with the same valid code does not count as another code request.
+Challenge lifetime is 10 minutes; pending
 photos expire after seven days.
 
 Verification looks up only the display name in the active profile collection.

@@ -5,6 +5,7 @@ const STUDENT_EMAIL = /^[^@\s]+@student\.allenisd\.org$/u
 const PHOTO_PREFIX = 'data:image/jpeg;base64,'
 const MAX_PHOTO_BYTES = 650 * 1024
 const CHALLENGE_LIFETIME = 10 * 60 * 1000
+const CHALLENGE_LIMIT = 6
 const REQUEST_LIFETIME = 7 * 24 * 60 * 60 * 1000
 
 export class VerificationError extends Error {
@@ -75,10 +76,13 @@ export function createVerificationService({
       const allowed = await store.consumeRateLimit(
         `verification-challenge-${uid}`,
         now,
-        3,
+        CHALLENGE_LIMIT,
         24 * 60 * 60 * 1000,
       )
-      if (!allowed) throw new VerificationError(429, 'Too many verification attempts. Try again tomorrow.')
+      if (!allowed) {
+        throw new VerificationError(429,
+          `You've reached the limit of ${CHALLENGE_LIMIT} code requests. Try again 24 hours after your first request.`)
+      }
 
       const challenge = {
         challengeId: makeId(),
