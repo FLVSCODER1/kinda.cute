@@ -1,5 +1,5 @@
 import { getFirebaseAccountService } from '../server/firebase-admin.mjs'
-import { consumeSigninRateLimit } from '../server/account-rate-limit.mjs'
+import { consumeResendRateLimit, consumeSigninRateLimit } from '../server/account-rate-limit.mjs'
 import {
   currentFirebaseIdentity,
   FirebaseIdentityError,
@@ -54,7 +54,8 @@ export function createSessionHandler({
     if (Buffer.byteLength(JSON.stringify(req.body), 'utf8') > 4096) {
       return reply(res, 413, { error: 'Sign-in data is too large.' })
     }
-    if (Object.keys(req.body).some(key => key !== 'email' && key !== 'password')) {
+    const resend = req.body.action === 'resendVerification'
+    if (Object.keys(req.body).some(key => key !== 'email' && key !== 'password' && !(resend && key === 'action'))) {
       return reply(res, 400, { error: 'Sign-in data contains unsupported fields.' })
     }
 
@@ -130,8 +131,29 @@ export function createSessionHandler({
       if (!verifiedEmail || verifiedEmail !== email) {
         return reply(res, 403, { error: 'The verified account does not match this sign-in.' })
       }
+      if (resend) {
+        if (account.emailVerified === true) return reply(res, 200, { alreadyVerified: true })
+        const allowed = await consumeResendRateLimit(
+          getRateLimitStore(), verifiedEmail, getRateLimitSecret(), now(),
+        )
+        if (!allowed) return reply(res, 429, { error: 'Too many verification emails requested. Try again in an hour.' })
+        // Firebase chooses the recipient from the freshly authenticated token.
+        const sent = await fetchRequest(
+          `https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=${encodeURIComponent(apiKey)}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ requestType: 'VERIFY_EMAIL', idToken: body.idToken }),
+          },
+        )
+        if (!sent.ok) return reply(res, 503, { error: 'Could not send a verification email. Try again later.' })
+        return reply(res, 200, { verificationSent: true })
+      }
       if (account.emailVerified !== true) {
-        return reply(res, 403, { error: 'Verify your email using the link we sent before signing in.' })
+        return reply(res, 403, {
+          code: 'EMAIL_NOT_VERIFIED',
+          error: 'Verify your email before signing in. Check your inbox or request a new link.',
+        })
       }
 
       const identity = await verifyIdentity(body.idToken)
@@ -152,7 +174,7 @@ export function createSessionHandler({
       if (error instanceof FirebaseIdentityError) {
         return reply(res, error.status, { error: error.message })
       }
-      console.error('Firebase sign-in request failed.', error)
+      console.error('Firebase sign-in request failed.')
       return reply(res, 503, { error: 'Sign-in is temporarily unavailable.' })
     }
   }

@@ -153,6 +153,13 @@ Run `node --test test/verification-store.test.mjs` for offline regression tests.
 
 ### Manual reviewer provisioning
 
+For an account created in Firebase Authentication, sign in with the account's
+email and password (8–128 characters). An unverified account can then select
+**Resend verification email**. Open the Firebase link and sign in again.
+This action rechecks the password, counts toward sign-in limits and allows
+three resend requests per address per hour. It never assigns a reviewer role
+or returns a session token. Reviewer authorization is a separate staff step.
+
 Reviewers sign in through the same page using an already provisioned,
 verified Firebase account. The sign-in API accepts non-student domains only
 when both the verified ID token and current Firebase user record contain

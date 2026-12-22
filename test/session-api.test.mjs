@@ -232,7 +232,64 @@ test('sign-in blocks unverified emails without exposing an ID token', async t =>
   })
   assert.equal(response.statusCode, 403)
   assert.match(response.body.error, /verify your email/i)
+  assert.equal(response.body.code, 'EMAIL_NOT_VERIFIED')
   assert.equal(response.body.idToken, undefined)
+})
+
+test('resend verifies credentials, limits delivery and never issues roles or tokens', async t => {
+  const previous = process.env.FIREBASE_WEB_API_KEY
+  t.after(() => {
+    if (previous === undefined) delete process.env.FIREBASE_WEB_API_KEY
+    else process.env.FIREBASE_WEB_API_KEY = previous
+  })
+  process.env.FIREBASE_WEB_API_KEY = 'fixture'
+  for (const [scenario, status, sends] of [
+    ['reviewer', 200, 1], ['student', 200, 1], ['wrong', 401, 0], ['verified', 200, 0],
+    ['mismatch', 403, 0], ['limited', 429, 0], ['provider-failure', 503, 1],
+  ]) {
+    const email = scenario === 'student' ? 'example@student.allenisd.org' : 'staff@school.example'
+    const idToken = 'synthetic-firebase-token-for-testing'
+    const deliveries = []
+    const handler = createSessionHandler({
+      getRateLimitSecret: () => 'test-key',
+      getRateLimitStore: () => ({
+        async consumeRateLimit(key, now, count, windowMs) {
+          if (key.startsWith('signin-')) return true
+          assert.match(key, /^resend-[a-f0-9]{64}$/)
+          assert.equal(count, 3)
+          assert.equal(windowMs, 3600000)
+          return scenario !== 'limited'
+        },
+      }),
+      async fetchRequest(url, options) {
+        if (url.includes('accounts:signInWithPassword')) {
+          return Response.json({ idToken }, { status: scenario === 'wrong' ? 400 : 200 })
+        }
+        if (url.includes('accounts:lookup')) {
+          return Response.json({ users: [{
+            email: scenario === 'mismatch' ? 'other@example.org' : email,
+            emailVerified: scenario === 'verified',
+          }] })
+        }
+        deliveries.push([url, JSON.parse(options.body)])
+        return Response.json({}, { status: scenario === 'provider-failure' ? 400 : 200 })
+      },
+    })
+    const result = await request(handler, {
+      headers: { 'content-type': 'application/json' },
+      body: { email, password: 'fixture-password', action: 'resendVerification' },
+    })
+    assert.equal(result.statusCode, status, scenario)
+    assert.equal(result.body.idToken, undefined)
+    assert.equal(result.body.role, undefined)
+    assert.equal(deliveries.length, sends)
+    if (sends) {
+      assert.match(deliveries[0][0], /accounts:sendOobCode/)
+      assert.deepEqual(deliveries[0][1], { requestType: 'VERIFY_EMAIL', idToken })
+    }
+    if (status === 200) assert.deepEqual(result.body,
+      scenario === 'verified' ? { alreadyVerified: true } : { verificationSent: true })
+  }
 })
 
 test('sign-in errors do not reveal whether an email exists', async t => {
