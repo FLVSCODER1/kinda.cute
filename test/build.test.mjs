@@ -55,9 +55,12 @@ test('public build includes account creation; synthetic demo stays in protected 
         'enrollment.mjs',
         'lab.html',
         'lab.mjs',
+        'practice.html', 'practice.css', 'practice.mjs', 'fixture.mjs',
       ].sort(),
     )
     assert.match(await readFile(join(out, 'lab.html'), 'utf8'), /lab\.mjs/)
+    assert.match(await readFile(join(out, 'practice.mjs'), 'utf8'), /practiceRequest as fetch/)
+    assert.match(await readFile(join(out, 'index.html'), 'utf8'), /practice\.html/)
     await build(out, environment)
     assert.deepEqual((await readdir(out)).sort(), [...appFiles].sort())
     const landing = await readFile(join(out, 'index.html'), 'utf8')
@@ -74,6 +77,9 @@ test('public build includes account creation; synthetic demo stays in protected 
     assert.match(landing, /id="daily-seven-panel"/)
     assert.match(landing, /id="edit-profile"/)
     assert.match(landing, /id="foil"/)
+    assert.match(landing, /id="open-today"/)
+    assert.match(landing, /id="reveal-all"/)
+    assert.doesNotMatch(landing, /fixture\.mjs|practice\.html/)
     assert.match(landing, /id="prompt-editor"/)
     assert.match(landing, /hidden id="start-verification"/)
     assert.match(styles, /\[hidden\] \{ display: none !important; \}/)

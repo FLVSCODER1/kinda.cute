@@ -16,7 +16,26 @@
   </head>
   <body>
     <header class="appbar">
-      <a class="brand" href="/" aria-label="kinda. home">kinda<span>.</span></a>
+      <a class="brand" href="/" aria-label="kinda. home"><svg
+          viewBox="0 0 448 126"
+          aria-hidden="true"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="31"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path d="M16 20V109M70 51L19 87M42 71L72 109M107 52V109" />
+          <path d="M107 35C71 14 96-6 107 8C118-6 143 14 107 35Z" fill="currentColor" stroke="none" />
+          <path d="M146 51V109M146 78C146 43 202 37 202 75V109" />
+          <circle cx="264" cy="80" r="29" />
+          <path d="M293 20V109" />
+          <circle cx="355" cy="80" r="29" />
+          <path d="M384 51V109" />
+          <circle cx="429" cy="106" r="18" fill="currentColor" stroke="none" />
+        </svg></a>
+      <span class="pilot-tag">Beta</span>
+      <button id="palette" type="button" aria-label="Toggle dark mode" aria-pressed="false">☾</button>
       <button class="install" id="install" type="button">Install app</button>
     </header>
     <main>
@@ -103,15 +122,19 @@
         <button id="cancel-edit" hidden type="button" class="mode-switch">Cancel editing</button>
         <button id="sign-out" class="mode-switch" type="button">Sign out</button>
       </section>
-      <section id="daily-seven-panel" class="welcome" aria-labelledby="daily-seven-title" hidden>
+      <section id="daily-seven-panel" class="welcome" aria-label="Private account" hidden>
         <nav class="home-nav" aria-label="Account">
-          <button type="button" data-view="pack" aria-pressed="true">Daily Seven</button>
+          <button type="button" data-view="pack" aria-pressed="true">Discover</button>
           <button type="button" data-view="me" aria-pressed="false">Me</button>
           <button type="button" data-view="review" aria-pressed="false">Review</button>
         </nav>
         <h1 id="daily-seven-title">Daily Seven</h1>
         <div id="pack-view">
-          <p id="daily-seven-status" class="field-status" role="status"></p>
+          <div id="pack-intro">
+            <p id="edition-date" class="eyebrow"></p>
+            <h1>Your Daily Seven<span>.</span></h1>
+            <p id="daily-seven-status" class="field-status" role="status"></p>
+          </div>
           <template id="foil"><div class="deck">
           <div class="behind purple"><span>♥</span></div>
           <div class="behind yellow"><span>♥</span></div>
@@ -183,9 +206,14 @@
           </button>
         </div></template>
           <div id="pack-stage"></div>
-          <p id="pack-hint" class="field-status">Swipe across the seal or tap to open.</p>
+          <div id="pack-hint">
+            <button type="button" id="open-today">Open today’s pack <span aria-hidden="true">→</span></button>
+            <small>Tap or swipe across the seal</small>
+          </div>
           <div id="pack-results" hidden>
+            <h2>Today’s cards<span>.</span></h2>
             <p id="card-count" role="status"></p>
+            <button type="button" class="mode-switch" id="reveal-all">Reveal all</button>
             <div id="pack-grid"></div>
             <button id="pack-edit" type="button" class="closed">Edit my cards</button>
             <button id="repack" type="button" class="mode-switch">Open again</button>
@@ -193,6 +221,7 @@
         </div>
         <div id="me-view" hidden>
           <div id="daily-seven-cards" class="daily-seven-cards"></div>
+          <div id="my-answers"></div>
           <p id="daily-seven-summary" class="field-status"></p>
           <button id="edit-profile" class="mode-switch" type="button">Edit profile</button>
         </div>
@@ -234,6 +263,7 @@
         <h1 id="review-title">Identity<br /><span>review queue.</span></h1>
         <p class="description">Compare the submitted photo and one-time code against the authorized school source. Do not download or retain copies.</p>
         <h2>School checks</h2>
+        <button id="refresh-school" class="mode-switch" type="button">Refresh school queue</button>
         <div id="school-queue" role="status"></div>
         <h2>Photo checks</h2>
         <p id="review-status" class="field-status" role="status" aria-live="polite"></p>

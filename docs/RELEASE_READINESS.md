@@ -40,10 +40,9 @@ the deployed project.
 
 ## Required before live enrollment
 
-1. Connect the disabled enrollment review workflow to an approved production
-   eligibility adapter that supplies trusted age and current
-   enrollment evidence; a self-reported birth date or identity-photo match is
-   not sufficient.
+1. Approve manual school-record review, staff scope, cutoff dates and expiry
+   policy before activating the disabled endpoint. A self-reported birthday
+   or photo match alone cannot confirm age or enrollment.
 2. Add a server-side publisher for `discoverableProfiles` that requires current
    eligibility, explicit opt-in, and moderation approval. Never query private
    profile drafts as discovery candidates.
@@ -72,3 +71,11 @@ panel stays hidden until a successful response with no completed profile.
 A saved profile must go directly to the sealed pack. Check both swipe directions,
 tap, keyboard, reduced motion, card reveal, edit/save, replay and sign-out.
 Only the pack animations are shared with the demo; no sample profiles ship.
+
+### Solo beta check
+
+On protected Preview, open the original demo for fictional profiles and simulated
+matches. Choose Try the account beta to test the signed-in layout with a fictional
+profile, including pack replay, editing prompts and review status. Changes stay in
+memory and reset on reload. No real accounts, photos or verification submissions
+are needed. The account build does not ship the fixture or fictional deck.

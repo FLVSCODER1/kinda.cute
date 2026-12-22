@@ -72,7 +72,27 @@ export async function build(destination, environment) {
       })[file] || file.split('/').at(-1)
     await copyFile(resolve(root, file), resolve(destination, name))
   }
-  if (preview) await buildSamples(destination)
+  if (preview) {
+    await buildSamples(destination)
+    const html = await readFile(resolve(root, 'public/closed.html'), 'utf8')
+    const client = await readFile(resolve(root, 'public/closed.mjs'), 'utf8')
+    await copyFile(resolve(root, 'public/closed.css'), resolve(destination, 'practice.css'))
+    await copyFile(resolve(root, 'preview/practice.mjs'), resolve(destination, 'fixture.mjs'))
+    await writeFile(resolve(destination, 'practice.html'), html
+      .replace('/app.css', '/practice.css').replace('/app.mjs', '/practice.mjs')
+      .replace('<main>', '<p style="margin:auto;text-align:center">Fictional account · Changes reset on reload · <a href="/">Back to demo</a></p><main>')
+      .replace('class="welcome" aria-labelledby="welcome-title"', 'class="welcome" hidden aria-labelledby="welcome-title"')
+      .replace('id="profile-photo"', 'disabled id="profile-photo"')
+      .replace('id="install"', 'hidden id="install"'))
+    await writeFile(resolve(destination, 'practice.mjs'), [
+      "import { practiceRequest as fetch, sample } from './fixture.mjs'",
+      client,
+      "idToken = 'local-fixture'",
+      "setupEmail.textContent = 'Practice only. Use fictional details.'",
+      "for (const button of [signOut, dailySignOut]) button.onclick = () => location.assign('/')",
+      "void showDailySeven(sample())",
+    ].join('\n'))
+  }
   const worker = await readFile(resolve(destination, 'service-worker.js'), 'utf8')
   const previewAssets = preview
     ? [

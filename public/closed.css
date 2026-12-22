@@ -822,3 +822,59 @@ footer {
   #me-view:not([hidden]) article { animation: reveal-card .25s ease-out; }
   @keyframes reveal-card { from { opacity: 0; transform: translateY(10px); } }
 }
+
+/* Use the beta's open canvas and two-column foil layout on the account home. */
+body { background: var(--bg); font-family: 'Avenir Next', system-ui, sans-serif; letter-spacing: -.02em; }
+.appbar, main, footer { width: min(100%, 1160px); }
+.appbar { min-height: 86px; border-bottom: 1px solid var(--line); gap: 12px; }
+.brand svg { display: block; width: 108px; }
+.pilot-tag, .eyebrow, .series, .edition { font-family: ui-monospace, monospace; }
+.pilot-tag { margin-right: auto; padding: 4px 9px; color: #aa163a; background: #ffe7e8; border-radius: 30px; font-size: 12px; }
+#palette { border-radius: 50%; background: var(--paper); border: 1px solid var(--line); width: 44px; height: 44px; color: var(--ink); font-size: 22px; }
+button { cursor: pointer; }
+button:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+#daily-seven-panel { width: 100%; min-width: 0; background: none; border: 0; box-shadow: none; padding: 0; backdrop-filter: none; }
+.home-nav { width: min(100%, 360px); margin: 0 auto 30px; background: transparent; gap: 6px; }
+.home-nav [aria-pressed=true] { background: #ffe3e5; color: #ac1236; }
+#daily-seven-title, #me-view, #review-view { max-width: 560px; margin-inline: auto; }
+#pack-view { display: grid; grid-template-columns: 48% 52%; padding-inline: 3%; align-items: center; }
+#pack-intro { align-self: end; }
+#pack-intro h1 { font-size: clamp(60px, 7.7vw, 108px); line-height: .97; letter-spacing: -.065em; margin: 20px 0; }
+#daily-seven-status { font-size: 18px; }
+#pack-stage { position: relative; isolation: isolate; grid-area: 1/2/3/3; background: radial-gradient(closest-side, #ffbfc9a1, transparent); padding: 48px 0; }
+.deck { max-width: 292px; }
+#pack-hint { align-self: start; margin-top: 24px; text-align: left; }
+#open-today { background: #d71540; border: 0; padding: 16px 24px; border-radius: 36px; font-weight: 750; font-size: 18px; color: white; box-shadow: 0 5px #a81338,0 12px 24px #c6274030; }
+#open-today span { margin-left: 15px; }
+#pack-hint small { display: block; margin: 18px 0 0 12px; }
+#pack-results { grid-column: 1/-1; text-align: center; width: 100%; }
+#pack-results h2 { font-size: 38px; letter-spacing: -.06em; margin: 0; }
+#pack-results h2 span { color: var(--accent); }
+#pack-grid { grid-template-columns: repeat(4,minmax(0,1fr)); }
+.practice-card { min-height: 215px; }
+.practice-card:first-child { grid-column: span 2; }
+#my-answers { display: grid; gap: 12px; margin-top: 12px; }
+#my-answers section { padding: 18px; background: var(--paper); border: 1px solid var(--line); border-radius: 20px; overflow-wrap: anywhere; }
+#my-answers p { margin: 4px 0 0; }
+#me-view article { padding: 20px; }
+#me-view article p { font-size: 16px; }
+#daily-seven-panel > .daily-seven-actions { justify-content: center; }
+.night { --bg:#1d141c; --paper:#2f202a; --ink:#fff4e9; --sub:#dbc5d0; --accent:#ff8ca3; --line:#654459; color-scheme:dark; }
+.night :is(.welcome, input, textarea, .verification-capture, .review-request, .practice-card.revealed, .interest-chips button, .suggested-heading button) { background: var(--paper); color: var(--ink); border-color: var(--line); }
+.night .closed { background: #bc1238; }
+.night .packet { color: #fff4df; }
+@media(max-width: 740px) {
+  .appbar { min-height: 70px; gap: 7px; }
+  .brand svg { width: 86px; }
+  .install { font-size: 12px; padding: 8px; }
+  #pack-view { grid-template-columns: 100%; padding: 0; text-align: center; }
+  #pack-intro h1 { font-size: clamp(42px, 11vw, 68px); margin: 8px 0; }
+  #daily-seven-status { font-size: 15px; margin: 0; }
+  #pack-hint { margin-top: 4px; text-align: center; }
+  #pack-stage { grid-area: auto; padding: 32px 0; }
+  .deck { max-width: 205px; }
+  #pack-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .practice-card { min-height: 165px; }
+  .home-nav { margin-bottom: 18px; }
+  main { padding: 14px 0; }
+}
