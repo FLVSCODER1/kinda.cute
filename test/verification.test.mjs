@@ -60,9 +60,11 @@ function fixture() {
   }
   const store = {
     async consumeRateLimit(key, timestamp, limit, windowMs) {
-      const count = rateLimits.get(key) ?? 0
-      if (count >= limit) return false
-      rateLimits.set(key, count + 1)
+      const current = rateLimits.get(key)
+      const window = current && timestamp - current.start < windowMs
+        ? current : { start: timestamp, count: 0 }
+      if (window.count >= limit) return false
+      rateLimits.set(key, { start: window.start, count: window.count + 1 })
       assert.equal(timestamp, now)
       assert.ok(windowMs > 0)
       return true
@@ -150,6 +152,21 @@ function fixture() {
     setNow(value) { now = value },
   }
 }
+
+test('six challenge requests per 24 hours, resetting from the first request', async () => {
+  const f = fixture()
+  const day = 24 * 60 * 60 * 1000
+  for (let i = 0; i < 6; i++) {
+    f.setNow(start + i * 60_000)
+    await f.service.createChallenge(STUDENT_TOKEN)
+  }
+  f.setNow(start + day - 1)
+  await assert.rejects(f.service.createChallenge(STUDENT_TOKEN), {
+    status: 429, message: /6 code requests.*24 hours/,
+  })
+  f.setNow(start + day)
+  await f.service.createChallenge(STUDENT_TOKEN)
+})
 
 test('one-time challenge submits the untouched JPEG privately and cannot be replayed', async () => {
   const f = fixture()
