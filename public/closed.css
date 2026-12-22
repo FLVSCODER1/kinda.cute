@@ -58,6 +58,7 @@ footer {
   background: var(--paper);
   font-weight: 700;
 }
+#resend-verification[hidden],
 .install[hidden] {
   display: none;
 }

@@ -91,7 +91,7 @@ test('public build includes account creation; synthetic demo stays in protected 
       assert.equal(icon.readUInt32BE(20), size)
     }
     const worker = await readFile(join(out, 'service-worker.js'), 'utf8')
-    assert.match(worker, /kinda-app-shell-v7/)
+    assert.match(worker, /kinda-app-shell-v8/)
     assert.match(worker, /self\.skipWaiting\(\)/)
     assert.doesNotMatch(worker, /samples\.mjs|deck\.mjs/)
     assert.ok(worker.includes("url.pathname.startsWith('/api/')"))

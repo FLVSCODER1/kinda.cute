@@ -47,6 +47,7 @@ const accountForm = document.querySelector('#account-form')
 const accountStatus = document.querySelector('#account-status')
 const authDescription = document.querySelector('#auth-description')
 const authSubmit = document.querySelector('#auth-submit')
+const resendVerification = document.querySelector('#resend-verification')
 const accountMode = document.querySelector('#account-mode')
 const authPanel = accountForm?.closest('.welcome')
 const setupPanel = document.querySelector('#setup-panel')
@@ -717,7 +718,12 @@ async function loadProfile() {
   }
 }
 
+accountForm.addEventListener('input', () => {
+  resendVerification.hidden = true
+})
+
 accountMode?.addEventListener('click', () => {
+  resendVerification.hidden = true
   setAuthMode(authMode === 'signin' ? 'signup' : 'signin')
   accountStatus.textContent = ''
 })
@@ -725,8 +731,14 @@ accountMode?.addEventListener('click', () => {
 accountForm?.addEventListener('submit', async event => {
   event.preventDefault()
   const submit = accountForm.querySelector('button[type="submit"]')
+  if (submit.disabled) return
+  const resending = authMode === 'signin' && event.submitter === resendVerification
   submit.disabled = true
-  accountStatus.textContent = authMode === 'signup' ? 'Creating account...' : 'Signing in...'
+  accountMode.disabled = true
+  resendVerification.disabled = true
+  resendVerification.hidden = !resending
+  accountStatus.textContent = resending ? 'Sending a new verification link…'
+    : authMode === 'signup' ? 'Creating account...' : 'Signing in...'
 
   const form = new FormData(accountForm)
   const email = String(form.get('email') ?? '').trim()
@@ -738,13 +750,24 @@ accountForm?.addEventListener('submit', async event => {
       body: JSON.stringify({
         email,
         password: String(form.get('password') ?? ''),
+        ...(resending ? { action: 'resendVerification' } : {}),
       }),
     })
     const body = await response.json().catch(() => ({}))
     if (!response.ok) {
+      resendVerification.hidden = signingUp || body.code !== 'EMAIL_NOT_VERIFIED'
       accountStatus.textContent = body.error || (signingUp
         ? 'Could not create the account.'
         : 'Could not sign in.')
+      return
+    }
+    if (resending) {
+      resendVerification.hidden = true
+      accountStatus.textContent = body.alreadyVerified
+        ? 'Your email is already verified. Sign in to continue.'
+        : body.verificationSent
+          ? 'Verification email sent. Check your inbox and spam folder, open the link, then sign in.'
+          : 'Could not confirm delivery. Try signing in again.'
       return
     }
     if (signingUp) {
@@ -776,6 +799,8 @@ accountForm?.addEventListener('submit', async event => {
       : 'Could not reach the sign-in service.'
   } finally {
     submit.disabled = false
+    accountMode.disabled = false
+    resendVerification.disabled = false
   }
 })
 
