@@ -1,5 +1,5 @@
 import { clean, key, suggestions } from './interests.mjs'
-import { localPhoto } from './photo.mjs'
+import { localPhoto, verificationPhotoInfo } from './photo.mjs'
 
 const installButton = document.querySelector('#install')
 const notice = document.querySelector('#notice')
@@ -77,6 +77,7 @@ const startVerification = document.querySelector('#start-verification')
 const verificationCapture = document.querySelector('#verification-capture')
 const verificationCode = document.querySelector('#verification-code')
 const verificationPhoto = document.querySelector('#verification-photo')
+const verificationDetails = document.querySelector('#verification-photo-details')
 const verificationConsent = document.querySelector('#verification-consent')
 const verificationCaptureStatus = document.querySelector('#verification-capture-status')
 const submitVerification = document.querySelector('#submit-verification')
@@ -108,7 +109,6 @@ let accountRole = 'student'
 let verificationChallenge = null
 let reviewImageUrls = []
 const MAX_PROFILE_PHOTO_LENGTH = 700 * 1024
-const MAX_VERIFICATION_PHOTO_BYTES = 650 * 1024
 
 function setAuthMode(mode) {
   authMode = mode
@@ -125,6 +125,7 @@ function setAuthMode(mode) {
 }
 
 function clearSession(message = '') {
+  resetVerificationPhoto()
   clearReviewImages()
   photoController?.abort()
   photoController = null
@@ -368,8 +369,7 @@ async function beginVerification() {
     }
     verificationChallenge = body
     verificationCode.textContent = body.code
-    verificationPhoto.value = ''
-    verificationConsent.checked = false
+    resetVerificationPhoto()
     verificationCaptureStatus.textContent = 'The challenge expires in 10 minutes.'
     verificationCapture.hidden = false
     verificationStatus.textContent = ''
@@ -380,12 +380,23 @@ async function beginVerification() {
   }
 }
 
+function resetVerificationPhoto() {
+  verificationPhoto.value = ''
+  verificationConsent.checked = false
+  verificationDetails.textContent = ''
+  verificationCaptureStatus.textContent = ''
+}
+
+verificationPhoto.addEventListener('change', () => {
+  const { details, error } = verificationPhotoInfo(verificationPhoto.files?.[0])
+  verificationDetails.textContent = details
+  verificationCaptureStatus.textContent = error || 'The code expires 10 minutes after it was issued.'
+})
+
 function jpegDataUrl(file) {
-  if (!file || file.type !== 'image/jpeg' || file.size < 4 ||
-      file.size > MAX_VERIFICATION_PHOTO_BYTES) {
-    throw new Error('Choose a new JPEG photo no larger than 650 KB.')
-  }
-  return file.arrayBuffer().then(buffer => {
+  return file.arrayBuffer().catch(() => {
+    throw new Error('Could not read this photo. Select it again or retake it.')
+  }).then(buffer => {
     const bytes = new Uint8Array(buffer)
     if (bytes[0] !== 0xff || bytes[1] !== 0xd8 ||
         bytes.at(-2) !== 0xff || bytes.at(-1) !== 0xd9) {
@@ -405,8 +416,10 @@ async function submitVerificationRequest() {
     return
   }
   const [file] = verificationPhoto.files ?? []
-  if (!file) {
-    verificationCaptureStatus.textContent = 'Take a new photo that includes you and the written code.'
+  const { details, error } = verificationPhotoInfo(file)
+  verificationDetails.textContent = details
+  if (error) {
+    verificationCaptureStatus.textContent = error
     return
   }
 
@@ -433,7 +446,7 @@ async function submitVerificationRequest() {
       return
     }
     verificationChallenge = null
-    verificationPhoto.value = ''
+    resetVerificationPhoto()
     verificationCapture.hidden = true
     verificationStatus.textContent = 'Your original photo is private and will be deleted after a manual decision.'
     await loadVerificationStatus()
@@ -833,9 +846,8 @@ startVerification?.addEventListener('click', beginVerification)
 submitVerification?.addEventListener('click', submitVerificationRequest)
 cancelVerification?.addEventListener('click', () => {
   verificationChallenge = null
-  verificationPhoto.value = ''
+  resetVerificationPhoto()
   verificationCapture.hidden = true
-  verificationCaptureStatus.textContent = ''
 })
 
 signOut?.addEventListener('click', () => clearSession('Signed out. Sign in to continue.'))
