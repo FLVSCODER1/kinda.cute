@@ -102,6 +102,7 @@ test('profiles remain private and never accept identity or verification fields',
     firstName: 'Kai',
     displayName: 'Kai', lastName: 'O’Neil',
     bio: 'Likes music.',
+    prompts: [],
     interests: ['Music', 'Art'],
     photo: PHOTO,
     status: 'private',
@@ -170,6 +171,10 @@ test('rejects contact details, oversized fields, unexpected keys, and rate-limit
     { ...valid, lastName: ' ' },
     { ...valid, lastName: 'user@site.com' },
     { ...valid, photoVerified: true },
+    { ...valid, prompts: ['x'.repeat(121)] },
+    { ...valid, prompts: Array(7).fill('Test') },
+    { ...valid, prompts: ['https://example.invalid'] },
+    { ...valid, prompts: [false] },
     { ...valid, email: token.email },
     { ...valid, bio: 'x'.repeat(301) },
     { ...valid, bio: '<script>alert(1)</script>' },
@@ -209,4 +214,17 @@ test('rate limit and storage failure stop writes after first authentication', as
     error instanceof AccountError && error.status === 503,
   )
   assert.equal(f.saved.size, 0)
+})
+
+test('private pack answers survive edits from both new and cached profile forms', async () => {
+  const f = fixture()
+  const fields = { displayName: 'Kai', lastName: 'Lee', interests: [], photo: PHOTO }
+  const created = await f.service.createProfile(ID_TOKEN, {
+    ...fields, birthDate: '2009-12-21', prompts: ['  Guitar  ', ''],
+  })
+  assert.deepEqual(created.prompts, ['Guitar', ''])
+  const edited = await f.service.saveProfile(ID_TOKEN, { ...fields, bio: 'Music' })
+  assert.deepEqual(edited.prompts, created.prompts)
+  const cleared = await f.service.saveProfile(ID_TOKEN, { ...fields, prompts: [] })
+  assert.deepEqual(cleared.prompts, [])
 })

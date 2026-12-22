@@ -19,13 +19,18 @@ export function validateProfile(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     return { valid: false, error: 'Profile must be an object.' }
   }
-  const allowed = new Set(['displayName', 'lastName', 'bio', 'interests', 'photo', 'discoverable'])
+  const allowed = new Set(['displayName', 'lastName', 'bio', 'interests', 'photo', 'discoverable', 'prompts'])
   if (Object.keys(value).some(key => !allowed.has(key))) {
     return { valid: false, error: 'Profile contains unsupported fields.' }
   }
 
   const { displayName, lastName, interests, photo } = value
   const discoverable = value.discoverable ?? false
+  const prompts = value.prompts === undefined ? [] : value.prompts
+  if (!Array.isArray(prompts) || prompts.length > 6 || prompts.some(answer =>
+    typeof answer !== 'string' || answer.length > 120 || /[<>]/u.test(answer) || hasContact(answer))) {
+    return { valid: false, error: 'Use up to six short answers without links or contact details.' }
+  }
   const bio = value.bio ?? ''
   if (typeof discoverable !== 'boolean') {
     return { valid: false, error: 'Choose whether your profile may be considered for discovery.' }
@@ -57,6 +62,7 @@ export function validateProfile(value) {
       firstName: displayName.trim(),
       lastName: lastName.trim(),
       bio: bio.trim(),
+      prompts: prompts.map(answer => answer.trim()),
       interests: uniqueInterests,
       photo,
       discoverable,
@@ -174,6 +180,10 @@ export function createAccountService({ auth, store, clock = Date.now }) {
         throw new AccountError(409, 'Complete initial setup before editing your profile.')
       }
       const result = validateProfile(input)
+      // Older cached editors may omit the new private prompt fields.
+      if (result.valid && input.prompts === undefined && Array.isArray(existing.prompts)) {
+        result.value.prompts = existing.prompts
+      }
       if (!result.valid) throw new AccountError(400, result.error)
       const { displayName, bio, interests } = result.value
       if (hasContact(displayName) || hasContact(bio) || interests.some(hasContact)) {

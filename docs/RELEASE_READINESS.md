@@ -4,7 +4,9 @@ Status: **not approved for public launch**
 
 Production serves an installable app with email/password account creation,
 verified sign-in, short first-time profile setup, profile editing, and a
-private Daily Seven card preview. Me shows only the signed-in owner's card.
+private Daily Seven practice pack. Tap or swipe the foil to deal a profile
+card and six private prompt cards. Answers are editable in Me, saved with
+the private profile and never included in discovery projections. Me shows only the signed-in owner's card.
 Review reloads on entry, manual refresh and return to the tab outside capture.
 The authenticated Daily Seven endpoint returns pilot_closed without reading
 any peer profiles. Keep this guard until all launch gates below are satisfied.
@@ -62,3 +64,11 @@ the deployed project.
 Keep real-student discovery and interaction unavailable until every item above
 has a named owner and recorded evidence. A passing simulation, working domain
 gate or successful account creation alone is not launch approval.
+
+### Returning-student regression check
+
+Use a synthetic verified session and delay GET /api/profile. Confirm the setup
+panel stays hidden until a successful response with no completed profile.
+A saved profile must go directly to the sealed pack. Check both swipe directions,
+tap, keyboard, reduced motion, card reveal, edit/save, replay and sign-out.
+Only the pack animations are shared with the demo; no sample profiles ship.

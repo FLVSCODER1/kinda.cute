@@ -1,4 +1,4 @@
-const CACHE = 'kinda-app-shell-v10'
+const CACHE = 'kinda-app-shell-v11'
 const PREVIEW_ASSETS = []
 const SHELL = [
   '/',
@@ -11,6 +11,7 @@ const SHELL = [
   '/app-icon-512.png',
   '/interests.mjs',
   '/photo.mjs',
+  '/pack.mjs',
   '/safety.mjs',
   ...PREVIEW_ASSETS,
 ]
