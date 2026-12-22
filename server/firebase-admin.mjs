@@ -31,7 +31,10 @@ export function getFirebaseAccountService() {
   const app = getAdminApp()
   const db = getFirestore(app)
   const auth = getAuth(app)
+  return { auth, store: createAccountStore(db) }
+}
 
+export function createAccountStore(db) {
   const profileRef = (uid, photos) =>
     db.collection(photos ? 'previewPhotoDrafts' : 'profiles').doc(uid)
   const setupRef = uid => db.collection('accountSetup').doc(uid)
@@ -59,7 +62,9 @@ export function getFirebaseAccountService() {
     },
 
     async getProfileName(uid) {
-      const snapshot = await db.collection('profiles').doc(uid).select('displayName').get()
+      const [snapshot] = await db.getAll(profileRef(uid, previewPhotos(uid)), {
+        fieldMask: ['displayName'],
+      })
       return snapshot.exists ? snapshot.data() : null
     },
 
@@ -139,34 +144,36 @@ export function getFirebaseAccountService() {
     },
 
     async getVerificationStatus(uid, now) {
-      const request = verificationRequestRef(uid)
-      const result = await verificationRequestQuery(uid)
-        .select('status', 'submittedAt', 'reviewedAt', 'expiresAt')
-        .get()
-      const snapshot = result.docs[0]
-      if (!snapshot) return null
-      const value = snapshot.data()
-      if (value.status === 'pending' && timestampMillis(value.expiresAt) <= now) {
-        await request.delete()
-        return null
-      }
-      return {
-        status: value.status,
-        submittedAt: value.submittedAt,
-        reviewedAt: value.reviewedAt,
-      }
+      return db.runTransaction(async transaction => {
+        const [snapshot] = await transaction.getAll(verificationRequestRef(uid), {
+          fieldMask: ['status', 'submittedAt', 'reviewedAt', 'expiresAt'],
+        })
+        if (!snapshot.exists) return null
+        const value = snapshot.data()
+        if (value.status === 'pending' && timestampMillis(value.expiresAt) <= now) {
+          transaction.delete(snapshot.ref)
+          return null
+        }
+        return {
+          status: value.status,
+          submittedAt: value.submittedAt,
+          reviewedAt: value.reviewedAt,
+        }
+      })
     },
 
     async purgeExpiredVerificationRequests(now) {
-      const expired = await db.collection('identityVerificationRequests')
+      // A new submission reuses the same document path. Read and delete atomically.
+      const expired = db.collection('identityVerificationRequests')
         .select('status', 'expiresAt')
         .where('expiresAt', '<=', new Date(now))
         .limit(50)
-        .get()
-      if (expired.empty) return
-      const batch = db.batch()
-      for (const document of expired.docs) batch.delete(document.ref)
-      await batch.commit()
+      await db.runTransaction(async transaction => {
+        const result = await transaction.get(expired)
+        for (const document of result.docs) {
+          if (document.data().status === 'pending') transaction.delete(document.ref)
+        }
+      })
     },
 
     async listPendingVerificationRequests(now) {
@@ -334,5 +341,5 @@ export function getFirebaseAccountService() {
     },
   }
 
-  return { auth, store }
+  return store
 }
