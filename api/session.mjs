@@ -1,5 +1,10 @@
 import { getFirebaseAccountService } from '../server/firebase-admin.mjs'
 import { consumeSigninRateLimit } from '../server/account-rate-limit.mjs'
+import {
+  currentFirebaseIdentity,
+  FirebaseIdentityError,
+  isVerificationReviewer,
+} from '../server/firebase-identity.mjs'
 
 const headers = {
   'Cache-Control': 'no-store',
@@ -27,6 +32,7 @@ export function createSessionHandler({
   getRateLimitStore = () => getFirebaseAccountService().store,
   getRateLimitSecret = () => process.env.FIREBASE_PRIVATE_KEY,
   fetchRequest = (...args) => fetch(...args),
+  verifyIdentity = token => currentFirebaseIdentity(getFirebaseAccountService().auth, token),
   now = () => Date.now(),
 } = {}) {
   return async function handler(req, res) {
@@ -56,8 +62,8 @@ export function createSessionHandler({
       ? req.body.email.trim().toLowerCase()
       : ''
     const password = typeof req.body.password === 'string' ? req.body.password : ''
-    if (!/^[^@\s]+@student\.allenisd\.org$/u.test(email)) {
-      return reply(res, 400, { error: 'Use a student.allenisd.org email address.' })
+    if (!/^[^@\s]+@[^@\s]+$/u.test(email)) {
+      return reply(res, 400, { error: 'Enter a valid school email address.' })
     }
     if (password.length < 8 || password.length > 128) {
       return reply(res, 400, { error: 'Check your email and password.' })
@@ -121,15 +127,31 @@ export function createSessionHandler({
       const verifiedEmail = typeof account?.email === 'string'
         ? account.email.trim().toLowerCase()
         : ''
-      if (!/^[^@\s]+@student\.allenisd\.org$/u.test(verifiedEmail) || verifiedEmail !== email) {
-        return reply(res, 403, { error: 'A verified student.allenisd.org account is required.' })
+      if (!verifiedEmail || verifiedEmail !== email) {
+        return reply(res, 403, { error: 'The verified account does not match this sign-in.' })
       }
       if (account.emailVerified !== true) {
         return reply(res, 403, { error: 'Verify your email using the link we sent before signing in.' })
       }
 
-      return reply(res, 200, { email: verifiedEmail, idToken: body.idToken })
+      const identity = await verifyIdentity(body.idToken)
+      if (identity.email !== verifiedEmail) {
+        return reply(res, 403, { error: 'The verified account does not match this sign-in.' })
+      }
+      const reviewer = isVerificationReviewer(identity)
+      const student = /^[^@\s]+@student\.allenisd\.org$/u.test(verifiedEmail)
+      if (!reviewer && !student) {
+        return reply(res, 403, { error: 'A verified student or authorized reviewer account is required.' })
+      }
+      return reply(res, 200, {
+        email: verifiedEmail,
+        idToken: body.idToken,
+        role: reviewer ? 'reviewer' : 'student',
+      })
     } catch (error) {
+      if (error instanceof FirebaseIdentityError) {
+        return reply(res, error.status, { error: error.message })
+      }
       console.error('Firebase sign-in request failed.', error)
       return reply(res, 503, { error: 'Sign-in is temporarily unavailable.' })
     }

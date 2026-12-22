@@ -1,7 +1,14 @@
 import { cert, getApps, initializeApp } from 'firebase-admin/app'
 import { getAuth } from 'firebase-admin/auth'
-import { getFirestore } from 'firebase-admin/firestore'
+import { FieldPath, FieldValue, getFirestore } from 'firebase-admin/firestore'
 import { previewPhotos } from './cloudinary.mjs'
+import { rankDailySeven } from './discovery.mjs'
+
+function timestampMillis(value) {
+  if (value instanceof Date) return value.valueOf()
+  if (typeof value?.toMillis === 'function') return value.toMillis()
+  return Number.isSafeInteger(value) ? value : null
+}
 
 function getAdminApp() {
   const existing = getApps().find(app => app.name === 'kinda-backend')
@@ -27,17 +34,191 @@ export function getFirebaseAccountService() {
 
   const profileRef = (uid, photos) =>
     db.collection(photos ? 'previewPhotoDrafts' : 'profiles').doc(uid)
+  const setupRef = uid => db.collection('accountSetup').doc(uid)
   const rateRef = uid => db.collection('backendRateLimits').doc(uid)
+  const verificationChallengeRef = uid => db.collection('identityVerificationChallenges').doc(uid)
+  const verificationRequestRef = uid => db.collection('identityVerificationRequests').doc(uid)
+  const verificationRequestQuery = uid => db.collection('identityVerificationRequests')
+    .where(FieldPath.documentId(), '==', uid)
 
   const store = {
     async getProfile(uid) {
       const photos = previewPhotos(uid)
-      const snapshot = await profileRef(uid, photos).get()
+      const [snapshot, setup] = await Promise.all([
+        profileRef(uid, photos).get(),
+        setupRef(uid).get(),
+      ])
       if (!snapshot.exists) return null
       const draft = snapshot.data()
-      if (!photos) return draft
-      const { photoId, ...fields } = draft
-      return { ...fields, photo: await photos.read(photoId) }
+      let profile = draft
+      if (photos) {
+        const { photoId, ...fields } = draft
+        profile = { ...fields, photo: await photos.read(photoId) }
+      }
+      return { ...profile, birthDate: setup.data()?.birthDate }
+    },
+
+    async getProfileName(uid) {
+      const snapshot = await db.collection('profiles').doc(uid).select('displayName').get()
+      return snapshot.exists ? snapshot.data() : null
+    },
+
+    async getDailySeven(uid, now) {
+      const [profile, evidence, candidates] = await Promise.all([
+        store.getProfile(uid),
+        db.collection('verifiedEligibility').doc(uid).get(),
+        db.collection('discoverableProfiles').where('optedIn', '==', true).limit(100).get(),
+      ])
+      if (!profile || !evidence.exists) return []
+      const eligibleCandidates = await Promise.all(candidates.docs
+        .filter(candidate => candidate.id !== uid && candidate.data().moderationStatus === 'approved')
+        .map(async candidate => {
+          const data = candidate.data()
+          const candidateEvidence = await db.collection('verifiedEligibility').doc(candidate.id).get()
+          return {
+            uid: candidate.id,
+            optedIn: data.optedIn,
+            moderationStatus: data.moderationStatus,
+            profile: data.profile,
+            evidence: candidateEvidence.exists ? candidateEvidence.data() : null,
+          }
+        }))
+      return rankDailySeven({
+        uid,
+        profile,
+        evidence: evidence.data(),
+      }, eligibleCandidates, now)
+    },
+
+    async createVerificationChallenge(uid, challenge, now) {
+      await store.purgeExpiredVerificationRequests(now)
+      const request = verificationRequestRef(uid)
+      const challengeDocument = verificationChallengeRef(uid)
+      return db.runTransaction(async transaction => {
+        const existing = await transaction.get(request)
+        const current = existing.data()
+        if (current?.status === 'approved' ||
+            (current?.status === 'pending' && timestampMillis(current.expiresAt) > now)) return false
+        if (existing.exists) transaction.delete(request)
+        transaction.set(challengeDocument, {
+          ...challenge,
+          expiresAt: new Date(challenge.expiresAt),
+        })
+        return true
+      })
+    },
+
+    async createVerificationRequest(uid, input, now) {
+      const challengeDocument = verificationChallengeRef(uid)
+      const request = verificationRequestRef(uid)
+      return db.runTransaction(async transaction => {
+        const [challengeSnapshot, existing] = await Promise.all([
+          transaction.get(challengeDocument),
+          transaction.get(request),
+        ])
+        const challenge = challengeSnapshot.data()
+        const current = existing.data()
+        if (!challengeSnapshot.exists || challenge.challengeId !== input.challengeId ||
+            timestampMillis(challenge.expiresAt) <= now ||
+            !Number.isSafeInteger(input.expiresAt) || input.expiresAt <= now ||
+            current?.status === 'approved' ||
+            (current?.status === 'pending' && timestampMillis(current.expiresAt) > now)) return false
+        transaction.set(request, {
+          uid,
+          email: input.email,
+          displayName: input.displayName,
+          code: challenge.code,
+          photo: input.photo,
+          status: 'pending',
+          submittedAt: now,
+          expiresAt: new Date(input.expiresAt),
+        })
+        transaction.delete(challengeDocument)
+        return true
+      })
+    },
+
+    async getVerificationStatus(uid, now) {
+      const request = verificationRequestRef(uid)
+      const result = await verificationRequestQuery(uid)
+        .select('status', 'submittedAt', 'reviewedAt', 'expiresAt')
+        .get()
+      const snapshot = result.docs[0]
+      if (!snapshot) return null
+      const value = snapshot.data()
+      if (value.status === 'pending' && timestampMillis(value.expiresAt) <= now) {
+        await request.delete()
+        return null
+      }
+      return {
+        status: value.status,
+        submittedAt: value.submittedAt,
+        reviewedAt: value.reviewedAt,
+      }
+    },
+
+    async purgeExpiredVerificationRequests(now) {
+      const expired = await db.collection('identityVerificationRequests')
+        .select('status', 'expiresAt')
+        .where('expiresAt', '<=', new Date(now))
+        .limit(50)
+        .get()
+      if (expired.empty) return
+      const batch = db.batch()
+      for (const document of expired.docs) batch.delete(document.ref)
+      await batch.commit()
+    },
+
+    async listPendingVerificationRequests(now) {
+      await store.purgeExpiredVerificationRequests(now)
+      const snapshot = await db.collection('identityVerificationRequests')
+        .select('email', 'displayName', 'code', 'status', 'submittedAt', 'expiresAt')
+        .where('expiresAt', '>', new Date(now))
+        .limit(10)
+        .get()
+      return snapshot.docs
+        .map(document => ({ uid: document.id, ...document.data() }))
+        .filter(request => request.status === 'pending')
+        .map(({ uid, email, displayName, code, submittedAt }) => ({
+          uid,
+          email,
+          displayName,
+          code,
+          submittedAt,
+        }))
+    },
+
+    async getPendingVerificationPhoto(uid, now) {
+      const result = await verificationRequestQuery(uid)
+        .select('status', 'expiresAt', 'photo')
+        .get()
+      const snapshot = result.docs[0]
+      if (!snapshot) return null
+      const request = snapshot.data()
+      if (request.status !== 'pending' ||
+          timestampMillis(request.expiresAt) <= now) return null
+      return request.photo
+    },
+
+    async decideVerificationRequest(uid, reviewerUid, decision, now) {
+      const request = verificationRequestRef(uid)
+      return db.runTransaction(async transaction => {
+        const snapshot = await transaction.get(request)
+        const current = snapshot.data()
+        if (!snapshot.exists || current.status !== 'pending' ||
+            timestampMillis(current.expiresAt) <= now) return null
+        transaction.update(request, {
+          status: decision,
+          reviewedAt: now,
+          reviewedBy: reviewerUid,
+          email: FieldValue.delete(),
+          displayName: FieldValue.delete(),
+          photo: FieldValue.delete(),
+          code: FieldValue.delete(),
+          expiresAt: FieldValue.delete(),
+        })
+        return { reviewedAt: now }
+      })
     },
 
     async consumeRateLimit(uid, now, limit, windowMs) {
@@ -62,13 +243,72 @@ export function getFirebaseAccountService() {
       })
     },
 
+    async createProfile(uid, value, birthDate, now) {
+      const photos = previewPhotos(uid)
+      const profile = profileRef(uid, photos)
+      const setup = setupRef(uid)
+      const photoId = photos ? await photos.upload(value.photo) : undefined
+      const { photo, ...fields } = value
+      const stored = photos ? { ...fields, photoId } : value
+
+      let result
+      try {
+        result = await db.runTransaction(async transaction => {
+          const [existing, existingSetup] = await Promise.all([
+            transaction.get(profile),
+            transaction.get(setup),
+          ])
+          if (existingSetup.exists) return null
+          const document = {
+            ...stored,
+            status: 'private',
+            updatedAt: now,
+            createdAt: existing.data()?.createdAt ?? now,
+          }
+          transaction.set(profile, document)
+          transaction.create(setup, {
+            birthDate,
+            createdAt: existing.data()?.createdAt ?? now,
+          })
+          return {
+            document,
+            previous: existing.data()?.photoId,
+          }
+        })
+      } catch (error) {
+        if (photos) await photos.remove(photoId).catch(() => console.warn('Preview photo cleanup required.'))
+        throw error
+      }
+
+      if (!result) {
+        if (photos) await photos.remove(photoId).catch(() => console.warn('Preview photo cleanup required.'))
+        return null
+      }
+      if (photos && result.previous && result.previous !== photoId) {
+        await photos.remove(result.previous).catch(() => console.warn('Preview photo cleanup required.'))
+      }
+      return {
+        ...value,
+        birthDate,
+        status: result.document.status,
+        updatedAt: result.document.updatedAt,
+      }
+    },
+
     async saveProfile(uid, value, now) {
       const photos = previewPhotos(uid)
       const profile = profileRef(uid, photos)
+      const setup = setupRef(uid)
       const { photo, ...fields } = value
       const stored = photos ? { ...fields, photoId: await photos.upload(photo) } : value
-      const { document, previous } = await db.runTransaction(async transaction => {
-        const existing = await transaction.get(profile)
+      const { document, previous, birthDate } = await db.runTransaction(async transaction => {
+        const [existing, existingSetup] = await Promise.all([
+          transaction.get(profile),
+          transaction.get(setup),
+        ])
+        if (!existingSetup.exists || !Number.isSafeInteger(existingSetup.data()?.birthDate)) {
+          return { document: null }
+        }
         const document = {
           ...stored,
           status: 'private',
@@ -76,13 +316,21 @@ export function getFirebaseAccountService() {
           createdAt: existing.data()?.createdAt ?? now,
         }
         transaction.set(profile, document)
-        return { document, previous: existing.data()?.photoId }
+        return {
+          document,
+          previous: existing.data()?.photoId,
+          birthDate: existingSetup.data().birthDate,
+        }
       })
-      if (!photos) return document
+      if (!document) {
+        if (photos) await photos.remove(stored.photoId).catch(() => console.warn('Preview photo cleanup required.'))
+        return null
+      }
+      if (!photos) return { ...document, birthDate }
       if (previous && previous !== stored.photoId) {
         await photos.remove(previous).catch(() => console.warn('Preview photo cleanup required.'))
       }
-      return { ...value, status: document.status, updatedAt: document.updatedAt }
+      return { ...value, birthDate, status: document.status, updatedAt: document.updatedAt }
     },
   }
 

@@ -3,11 +3,20 @@ import assert from 'node:assert/strict'
 import { createSessionHandler } from '../api/session.mjs'
 import { consumeSigninRateLimit } from '../server/account-rate-limit.mjs'
 
-function createHandler({ allowed = true, fetchRequest = async () => ({ ok: true, async json() { return {} } }) } = {}) {
+function createHandler({
+  allowed = true,
+  fetchRequest = async () => ({ ok: true, async json() { return {} } }),
+  identity = {
+    email: 'student@student.allenisd.org',
+    claims: {},
+    user: {},
+  },
+} = {}) {
   return createSessionHandler({
     getRateLimitStore: () => ({ consumeRateLimit: async () => allowed }),
     getRateLimitSecret: () => 'synthetic-rate-limit-key',
     fetchRequest,
+    verifyIdentity: async () => identity,
     now: () => 1234,
   })
 }
@@ -48,7 +57,7 @@ test('sign-in rejects unsupported methods, cross-site calls, and invalid input',
   })).statusCode, 415)
   assert.equal((await request(handler, {
     headers: { 'content-type': 'application/json' },
-    body: { email: 'student@example.com', password: 'secure-password' },
+    body: { email: 'not-an-email', password: 'secure-password' },
   })).statusCode, 400)
 })
 
@@ -136,12 +145,48 @@ test('sign-in only returns an ID token after Firebase confirms the exact verifie
   assert.deepEqual(response.body, {
     email: 'student@student.allenisd.org',
     idToken: 'synthetic-firebase-id-token',
+    role: 'student',
   })
   assert.match(calls[0].url, /accounts:signInWithPassword/)
   assert.deepEqual(JSON.parse(calls[0].options.body), {
     email: 'student@student.allenisd.org',
     password: 'secure-password',
     returnSecureToken: true,
+  })
+
+  test('sign-in allows only users with the current admin-provisioned reviewer claim outside the student domain', async t => {
+    const originalKey = process.env.FIREBASE_WEB_API_KEY
+    t.after(() => {
+      if (originalKey === undefined) delete process.env.FIREBASE_WEB_API_KEY
+      else process.env.FIREBASE_WEB_API_KEY = originalKey
+    })
+    process.env.FIREBASE_WEB_API_KEY = 'synthetic-key'
+    const staffEmail = 'reviewer@school.example'
+    const fetchRequest = async url => url.includes('accounts:lookup')
+      ? { ok: true, async json() { return { users: [{ email: staffEmail, emailVerified: true }] } } }
+      : { ok: true, async json() { return { idToken: 'synthetic-firebase-id-token' } } }
+
+    const reviewer = createHandler({
+      fetchRequest,
+      identity: {
+        email: staffEmail,
+        claims: { verificationReviewer: true },
+        user: { customClaims: { verificationReviewer: true } },
+      },
+    })
+    const response = await request(reviewer, {
+      headers: { 'content-type': 'application/json' },
+      body: { email: staffEmail, password: 'secure-password' },
+    })
+    assert.equal(response.statusCode, 200)
+    assert.equal(response.body.role, 'reviewer')
+
+    const unclaimed = createHandler({ fetchRequest, identity: { email: staffEmail, claims: {}, user: {} } })
+    const denied = await request(unclaimed, {
+      headers: { 'content-type': 'application/json' },
+      body: { email: staffEmail, password: 'secure-password' },
+    })
+    assert.equal(denied.statusCode, 403)
   })
   assert.match(calls[1].url, /accounts:lookup/)
   assert.deepEqual(JSON.parse(calls[1].options.body), {

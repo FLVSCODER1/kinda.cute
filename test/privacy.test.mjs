@@ -124,5 +124,5 @@ test('site policy limits scripts, frames, requests, permissions and referrer dis
   ])
     assert.ok(csp.includes(item))
   assert.equal(values['Referrer-Policy'], 'no-referrer')
-  assert.equal(values['Permissions-Policy'], 'camera=(), microphone=(), geolocation=()')
+  assert.equal(values['Permissions-Policy'], 'camera=(self), microphone=(), geolocation=()')
 })

@@ -29,10 +29,17 @@ function fixture({ claims = token, user = null, rateLimit = true } = {}) {
     async getProfile(uid) {
       return saved.get(uid) ?? null
     },
+    async createProfile(uid, value, birthDate, timestamp) {
+      if (saved.get(uid)?.birthDate) return null
+      const profile = { ...value, birthDate, status: 'private', updatedAt: timestamp }
+      saved.set(uid, profile)
+      return profile
+    },
     async saveProfile(uid, value, timestamp) {
       assert.equal(uid, token.uid)
-      if (!rateLimit) return null
-      const profile = { ...value, status: 'private', updatedAt: timestamp }
+      const existing = saved.get(uid)
+      if (!rateLimit || !existing?.birthDate) return null
+      const profile = { ...value, birthDate: existing.birthDate, status: 'private', updatedAt: timestamp }
       saved.set(uid, profile)
       return profile
     },
@@ -54,8 +61,12 @@ function fixture({ claims = token, user = null, rateLimit = true } = {}) {
 test('requires a verified student domain and checks Firebase revocation', async () => {
   const f = fixture()
   const profile = { displayName: 'Kai', bio: '', interests: [], photo: PHOTO }
+  await f.service.createProfile(ID_TOKEN, { ...profile, birthDate: '2009-12-20' })
   await f.service.saveProfile(ID_TOKEN, profile)
-  assert.deepEqual(f.calls, [{ value: ID_TOKEN, checkRevoked: true }])
+  assert.deepEqual(f.calls, [
+    { value: ID_TOKEN, checkRevoked: true },
+    { value: ID_TOKEN, checkRevoked: true },
+  ])
 
   for (const claims of [
     { ...token, email_verified: false },
@@ -80,11 +91,12 @@ test('requires a verified student domain and checks Firebase revocation', async 
 
 test('profiles remain private and never accept identity or verification fields', async () => {
   const f = fixture()
-  const result = await f.service.saveProfile(ID_TOKEN, {
+  const result = await f.service.createProfile(ID_TOKEN, {
     displayName: '  Kai  ',
     bio: '  Likes music.  ',
     interests: ['Music', 'Art', 'Music'],
     photo: PHOTO,
+    birthDate: '2009-12-21',
   })
   assert.deepEqual(result, {
     displayName: 'Kai',
@@ -93,10 +105,59 @@ test('profiles remain private and never accept identity or verification fields',
     photo: PHOTO,
     status: 'private',
     updatedAt: now,
+    age: 16,
+    discoverable: false,
   })
   assert.equal(f.saved.get(token.uid).email, undefined)
   assert.equal(f.saved.get(token.uid).ageYears, undefined)
+  assert.equal(f.saved.get(token.uid).birthDate, Date.UTC(2009, 11, 21))
   assert.deepEqual(await f.service.getProfile(ID_TOKEN), result)
+})
+
+test('initial setup validates and locks the private birth date while allowing profile edits', async () => {
+  for (const birthDate of ['2026-02-30', '2027-01-01', '2009-1-01', '']) {
+    const f = fixture()
+    await assert.rejects(f.service.createProfile(ID_TOKEN, {
+      displayName: 'Kai',
+      bio: '',
+      interests: [],
+      photo: PHOTO,
+      birthDate,
+    }), error => error instanceof AccountError && error.status === 400)
+  }
+
+  const f = fixture()
+  await f.service.createProfile(ID_TOKEN, {
+    displayName: 'Kai',
+    bio: '',
+    interests: [],
+    photo: PHOTO,
+    birthDate: '2009-12-21',
+  })
+  await assert.rejects(f.service.createProfile(ID_TOKEN, {
+    displayName: 'Kai',
+    bio: '',
+    interests: [],
+    photo: PHOTO,
+    birthDate: '2010-12-21',
+  }), error => error instanceof AccountError && error.status === 409)
+
+  await assert.rejects(f.service.saveProfile(ID_TOKEN, {
+    displayName: 'Kai',
+    bio: '',
+    interests: [],
+    photo: PHOTO,
+    birthDate: '2010-12-21',
+  }), error => error instanceof AccountError && error.status === 400)
+  const edited = await f.service.saveProfile(ID_TOKEN, {
+    displayName: 'Kai Two',
+    bio: '',
+    interests: [],
+    photo: PHOTO,
+  })
+  assert.equal(edited.age, 16)
+  assert.equal(f.saved.get(token.uid).birthDate, Date.UTC(2009, 11, 21))
+  assert.equal(Object.hasOwn(edited, 'birthDate'), false)
 })
 
 test('rejects contact details, oversized fields, unexpected keys, and rate-limit denial', async () => {
@@ -114,6 +175,7 @@ test('rejects contact details, oversized fields, unexpected keys, and rate-limit
     { ...valid, photo: undefined },
   ]) {
     const f = fixture()
+    await f.service.createProfile(ID_TOKEN, { ...valid, birthDate: '2009-12-21' })
     await assert.rejects(f.service.saveProfile(ID_TOKEN, input), error =>
       error instanceof AccountError && error.status === 400,
     )
@@ -133,6 +195,7 @@ test('rate limit and storage failure stop writes after first authentication', as
     },
     store: {
       async consumeRateLimit() { return true },
+      async getProfile() { return { birthDate: Date.UTC(2009, 11, 21) } },
       async saveProfile() { return null },
     },
     clock: () => now,

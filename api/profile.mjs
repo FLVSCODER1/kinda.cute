@@ -24,8 +24,8 @@ function validRequestOrigin(req) {
 }
 
 export default async function handler(req, res) {
-  if (req.method !== 'GET' && req.method !== 'PUT') {
-    res.setHeader('Allow', 'GET, PUT')
+  if (!['GET', 'POST', 'PUT'].includes(req.method)) {
+    res.setHeader('Allow', 'GET, POST, PUT')
     return reply(res, 405, { error: 'Method not allowed.' })
   }
   if (!validRequestOrigin(req)) return reply(res, 403, { error: 'Request origin not allowed.' })
@@ -35,7 +35,7 @@ export default async function handler(req, res) {
     : ''
   if (!token) return reply(res, 401, { error: 'Sign in with an eligible account.' })
 
-  if (req.method === 'PUT') {
+  if (req.method !== 'GET') {
     const contentType = req.headers['content-type']?.split(';')[0].trim()
     if (contentType !== 'application/json') {
       return reply(res, 415, { error: 'Send profile data as JSON.' })
@@ -58,7 +58,9 @@ export default async function handler(req, res) {
       const profile = await service.getProfile(token)
       return reply(res, 200, { profile })
     }
-    const profile = await service.saveProfile(token, req.body)
+    const profile = req.method === 'POST'
+      ? await service.createProfile(token, req.body)
+      : await service.saveProfile(token, req.body)
     return reply(res, 200, { profile })
   } catch (error) {
     if (error instanceof AccountError) return reply(res, error.status, { error: error.message })

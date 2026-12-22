@@ -1,4 +1,4 @@
-const CACHE = 'kinda-app-shell-v4'
+const CACHE = 'kinda-app-shell-v5'
 const PREVIEW_ASSETS = []
 const SHELL = [
   '/',
@@ -17,7 +17,12 @@ const SHELL = [
 const NAVIGATION_PAGES = new Set(['/', '/index.html', '/samples.html'])
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(SHELL)))
+  event.waitUntil(
+    caches
+      .open(CACHE)
+      .then((cache) => cache.addAll(SHELL))
+      .then(() => self.skipWaiting()),
+  )
 })
 
 self.addEventListener('activate', (event) => {

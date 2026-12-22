@@ -2,7 +2,10 @@
 
 This backend follows the server-only Firebase Admin pattern used by
 `FLVSCODER1/linkup-app-v1`, while keeping kinda.'s product model separate.
-There are no match, chat, or public-profile endpoints in this foundation.
+There are no match or chat endpoints in this foundation. The Daily Seven
+endpoint returns only server-approved, opted-in profiles backed by trusted
+eligibility evidence; it returns no profiles until those server-side records
+exist.
 
 ## What exists
 
@@ -13,16 +16,51 @@ There are no match, chat, or public-profile endpoints in this foundation.
   keyed hash, not the email address.
 - `api/session.mjs` signs in existing accounts, rejects unverified addresses,
   and limits each normalized email to ten attempts per 15 minutes. It returns
-  only the Firebase ID token after verifying the exact domain and email status;
-  the page keeps that token in memory and does not persist it or the refresh
-  token. Reloading the page requires signing in again.
-- `api/profile.mjs` is a Vercel Node function with `GET` and `PUT` operations.
+  the Firebase ID token and a server-derived student/reviewer role. Student
+  accounts require the exact student domain; other domains require the
+  admin-provisioned reviewer claim. The page keeps the token in memory and does
+  not persist it or the refresh token. Reloading requires signing in again.
+- `api/profile.mjs` is a Vercel Node function with `GET`, one-time `POST`
+  setup, and `PUT` profile-edit operations. Initial setup stores a self-reported
+  date of birth in a separate private `accountSetup` document; the API returns
+  only the calculated age, never the date itself. Editing cannot change it.
+- `api/daily-seven.mjs` is a read-only, authenticated recommendation endpoint.
+  It reads candidate projections from `discoverableProfiles` and trusted
+  evidence from `verifiedEligibility`. Candidates must be verified, age-
+  compatible, opted in and approved. Ranking weights equivalent interests;
+  self-reported age is never an eligibility signal.
+- `api/verification-challenge.mjs`, `api/verification.mjs`, and
+  `api/verification-review.mjs` support optional human identity review. A
+  student gets a one-time code, takes a new JPEG with the code visible, and
+  submits the original bytes. The photo and its EXIF remain private while a
+  request is pending; a reviewer with an admin-provisioned Firebase claim
+  compares it manually against the authorized school source. Approval only
+  records an identity-match decision. It does not create age or enrollment
+  evidence and does not enable Daily Seven eligibility. These endpoints are
+  production-only; Preview is disabled to prevent collecting real student
+  photos in an environment that shares Firebase.
 - Firebase ID tokens are verified on the server with revocation checks.
-- Requests require a verified address whose exact domain is
-  `student.allenisd.org`.
-- Drafts include a display name, bio, interests and a JPEG photo. Identity,
-  email, birth date, verification evidence and moderation state are never
-  accepted from the client or stored in the profile.
+- Student account/profile/discovery/identity-review requests require a verified
+  address whose exact domain is `student.allenisd.org`. Reviewer APIs require
+  the admin-provisioned reviewer claim instead.
+- Private drafts include a display name, bio, interests, a JPEG photo, and an
+  optional discovery opt-in. The self-reported birth date is stored separately
+  from the profile. Identity, verification evidence and moderation state are
+  never accepted from the client.
+- `discoverableProfiles` is a server-managed, minimized projection, not a
+  mirror of private drafts. Only a trusted eligibility and moderation
+  integration may create or update it. The current backend does not populate
+  this collection, so Daily Seven stays empty until that integration exists.
+- Identity review never uses facial recognition. Only verified student-domain
+  accounts can submit; only accounts with the server-verified
+  `verificationReviewer: true` custom claim can access the review queue. Pending
+  photo bytes, challenge code, email and display name are deleted when a
+  reviewer records a decision. A minimal decision status and reviewer/time
+  record remains.
+- `server/discovery.mjs` ranks up to seven candidates using equivalent
+  interests (exact label weight 3, related hobby weight 1). Eligibility,
+  age-gap policy, explicit opt-in, and moderation approval are filters, never
+  ranking weights. The endpoint does not return account IDs or birth dates.
 - Profile API requests are same-origin, uncached, size-limited, and rate-limited
   using Firestore transactions.
 - If Firestore is unavailable or a signup/sign-in limit is reached, the
@@ -43,7 +81,8 @@ must be tested before live use.
 ## Configuration and local checks
 
 1. Use the single Firebase project selected for this deployment; enable Firebase
-   Authentication and Firestore. Preview and production share accounts, profile
+   Authentication, the Cloud Firestore API, and a Native-mode Firestore database.
+   Preview and production share accounts, profile
    drafts, and rate-limit records when configured to this same project. Do not
    use preview with real student accounts or data.
 2. Deploy `firestore.rules` before placing any records in Firestore.
@@ -52,8 +91,68 @@ must be tested before live use.
    Production. These credentials are also required for the signup/sign-in
    throttles and point both environments at the same project.
 4. Configure `FIREBASE_WEB_API_KEY` for account creation and sign-in.
-5. Add token refresh/revocation testing, session/CSRF policy, account erasure,
-   profile review, moderation and incident response before live use.
+5. Add the trusted `verifiedEligibility` provider and reviewed, opted-in
+   `discoverableProfiles` publisher before showing real profiles. Add token
+   refresh/revocation testing, session/CSRF policy, account erasure, profile
+   review, moderation and incident response before live use.
+
+## Firestore server-only data shape
+
+The browser never reads or writes these collections. The shipped
+`firestore.rules` denies all direct client access; Vercel functions use the
+Firebase Admin SDK.
+
+- `accountSetup/{uid}`: `birthDate` (UTC milliseconds) and `createdAt`. This
+  holds the one-time self-reported date privately; profile responses expose
+  only calculated age. It is not eligibility evidence.
+- `profiles/{uid}`: private editable profile draft, including `discoverable`
+  consent.
+- `backendRateLimits/{keyed-id}`: server-managed rate-limit windows.
+- `identityVerificationChallenges/{uid}`: server-only one-time code and
+  creation/expiry timestamps; the code expires after 10 minutes and is consumed
+  by one submission.
+- `identityVerificationRequests/{uid}`: server-only pending request and the
+  original JPEG data URL (maximum 650 KiB). While pending, the document expires
+  after seven days. The decision transaction removes the photo, code, contact
+  fields and expiry timestamp; only the decision and reviewer audit fields
+  remain.
+- `verifiedEligibility/{uid}`: written only by a trusted verification
+  integration. Daily Seven requires verified `birthDate`, `ageVerified`,
+  `campus`, `emailVerified`, `emailDomain`, `currentStudent`, `suspended`,
+  `reviewRequired`, `verifiedAt`, `recheckAt`, and `graduationAt` fields.
+- `discoverableProfiles/{uid}`: written only by a trusted publisher after
+  eligibility, explicit consent and moderation review. It contains
+  `optedIn: true`, `moderationStatus: "approved"`, and a minimized `profile`
+  object with `displayName`, `bio`, `interests`, and a JPEG `photo`.
+
+Do not manually copy private profile drafts into `discoverableProfiles`.
+Until the trusted verification and publishing integrations are connected,
+Daily Seven correctly returns an empty list.
+
+Configure Firestore TTL on the `expiresAt` timestamp field for the
+`identityVerificationChallenges` and `identityVerificationRequests` collection
+groups. The API also removes expired pending requests when review/status
+operations run, but TTL is required so abandoned submissions are deleted even
+when nobody returns to the app. Challenge lifetime is 10 minutes; pending
+photos expire after seven days.
+
+### Manual reviewer provisioning
+
+Reviewers sign in through the same page using an already provisioned,
+verified Firebase account. The sign-in API accepts non-student domains only
+when both the verified ID token and current Firebase user record contain
+`verificationReviewer: true`. Assign that claim only from a trusted Admin SDK
+environment to authorized staff; never expose claim assignment in the app.
+When changing claims, preserve other existing claims and revoke refresh tokens
+so old role tokens stop working. Keep reviewer accounts and the school source
+access limited to authorized staff.
+
+The review page displays the submitted verified account email, profile first
+name, server submission time, random code and original JPEG. Reviewers compare
+the person/code against the school source manually; the app does not connect to
+that source. The original may contain location/device metadata. Students are
+warned before submission, and the original is removed immediately after the
+decision. Do not retain local downloads or use automated face recognition.
 
 ## Firebase setup
 

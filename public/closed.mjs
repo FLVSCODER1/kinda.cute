@@ -54,8 +54,37 @@ const setupEmail = document.querySelector('#setup-email')
 const profileForm = document.querySelector('#profile-form')
 const profileStatus = document.querySelector('#profile-status')
 const photoInput = document.querySelector('#profile-photo')
+const birthDateInput = document.querySelector('#profile-birth-date')
+const birthDateField = document.querySelector('#birth-date-field')
+const bioInput = document.querySelector('#profile-bio')
+const discoverableInput = document.querySelector('#profile-discoverable')
 const photoPreview = document.querySelector('#profile-photo-preview')
 const photoStatus = document.querySelector('#photo-status')
+const profileAge = document.querySelector('#account-age')
+const profileSteps = [...document.querySelectorAll('.profile-step')]
+const profileStepControls = document.querySelector('#profile-step-controls')
+const profileBack = document.querySelector('#profile-back')
+const profileNext = document.querySelector('#profile-next')
+const profileSubmit = document.querySelector('#profile-submit')
+const dailySevenPanel = document.querySelector('#daily-seven-panel')
+const dailySevenSummary = document.querySelector('#daily-seven-summary')
+const dailySevenStatus = document.querySelector('#daily-seven-status')
+const dailySevenCards = document.querySelector('#daily-seven-cards')
+const editProfile = document.querySelector('#edit-profile')
+const dailySignOut = document.querySelector('#daily-sign-out')
+const verificationStatus = document.querySelector('#verification-status')
+const startVerification = document.querySelector('#start-verification')
+const verificationCapture = document.querySelector('#verification-capture')
+const verificationCode = document.querySelector('#verification-code')
+const verificationPhoto = document.querySelector('#verification-photo')
+const verificationConsent = document.querySelector('#verification-consent')
+const verificationCaptureStatus = document.querySelector('#verification-capture-status')
+const submitVerification = document.querySelector('#submit-verification')
+const cancelVerification = document.querySelector('#cancel-verification')
+const reviewPanel = document.querySelector('#review-panel')
+const reviewStatus = document.querySelector('#review-status')
+const reviewRequests = document.querySelector('#review-requests')
+const reviewSignOut = document.querySelector('#review-sign-out')
 const interestInput = document.querySelector('#profile-interest')
 const interestHelp = document.querySelector('#interest-help')
 const interestCount = document.querySelector('#interest-count')
@@ -72,14 +101,21 @@ let selectedInterests = []
 let interestOffset = 0
 let photoProcessing = false
 let photoController = null
+let profileMode = 'setup'
+let profileStep = 0
+let currentProfile = null
+let accountRole = 'student'
+let verificationChallenge = null
+let reviewImageUrls = []
 const MAX_PROFILE_PHOTO_LENGTH = 700 * 1024
+const MAX_VERIFICATION_PHOTO_BYTES = 650 * 1024
 
 function setAuthMode(mode) {
   authMode = mode
   const signingUp = mode === 'signup'
   authDescription.textContent = signingUp
     ? 'Create an account with your verified Allen ISD student email.'
-    : 'Sign in with your verified Allen ISD student email to set up your account.'
+    : 'Sign in with your verified student account or authorized reviewer account.'
   authSubmit.textContent = signingUp ? 'Create account' : 'Sign in'
   accountMode.textContent = signingUp
     ? 'Already have an account? Sign in'
@@ -89,6 +125,7 @@ function setAuthMode(mode) {
 }
 
 function clearSession(message = '') {
+  clearReviewImages()
   photoController?.abort()
   photoController = null
   photoProcessing = false
@@ -96,7 +133,15 @@ function clearSession(message = '') {
   storedPhoto = ''
   selectedPhoto = ''
   selectedInterests = []
+  currentProfile = null
+  accountRole = 'student'
+  verificationChallenge = null
+  profileMode = 'setup'
+  profileStep = 0
   setupPanel.hidden = true
+  dailySevenPanel.hidden = true
+  reviewPanel.hidden = true
+  verificationCapture.hidden = true
   authPanel.hidden = false
   profileForm.reset()
   accountForm.reset()
@@ -104,6 +149,10 @@ function clearSession(message = '') {
   interestHelp.textContent = 'Choose up to 12 interests from suggestions or add your own.'
   renderProfilePhoto('')
   renderInterests()
+  profileAge.hidden = true
+  birthDateField.hidden = false
+  birthDateInput.disabled = false
+  birthDateInput.required = true
   accountStatus.textContent = message
   setAuthMode('signin')
 }
@@ -172,6 +221,421 @@ function addInterest(value) {
   renderInterests()
 }
 
+function showProfileStep(index) {
+  profileStep = index
+  for (const step of profileSteps) step.hidden = Number(step.dataset.step) !== index
+  profileBack.hidden = index === 0
+  profileNext.hidden = index === profileSteps.length - 1
+  profileSubmit.hidden = index !== profileSteps.length - 1
+}
+
+function showProfileForm(mode, profile = null) {
+  profileMode = mode
+  currentProfile = profile
+  authPanel.hidden = true
+  dailySevenPanel.hidden = true
+  reviewPanel.hidden = true
+  setupPanel.hidden = false
+  profileForm.reset()
+  profileForm.elements.displayName.value = profile?.displayName ?? ''
+  bioInput.value = profile?.bio ?? ''
+  discoverableInput.checked = profile?.discoverable === true
+  storedPhoto = profile?.photo ?? ''
+  selectedPhoto = ''
+  photoInput.value = ''
+  renderProfilePhoto(storedPhoto)
+  renderInterests()
+  photoStatus.textContent = storedPhoto ? 'Saved profile photo loaded.' : 'Choose at least one photo.'
+  profileAge.hidden = mode !== 'edit'
+  if (mode === 'edit') {
+    profileAge.textContent = Number.isInteger(profile?.age)
+      ? `Age ${profile.age}, calculated from your initial setup date of birth (self-reported).`
+      : 'Date of birth is saved from initial setup.'
+    birthDateField.hidden = true
+    birthDateInput.disabled = true
+    birthDateInput.required = false
+    for (const step of profileSteps) step.hidden = false
+    profileStepControls.hidden = true
+    profileSubmit.hidden = false
+    profileSubmit.textContent = 'Save changes'
+    document.querySelector('#setup-title').innerHTML = 'Edit your<br /><span>profile.</span>'
+    profileStatus.textContent = 'Changes are saved to your private account profile.'
+  } else {
+    birthDateField.hidden = false
+    birthDateInput.disabled = false
+    birthDateInput.required = true
+    const today = new Date()
+    birthDateInput.max = [
+      today.getUTCFullYear(),
+      String(today.getUTCMonth() + 1).padStart(2, '0'),
+      String(today.getUTCDate()).padStart(2, '0'),
+    ].join('-')
+    profileStepControls.hidden = false
+    profileSubmit.textContent = 'Complete setup'
+    document.querySelector('#setup-title').innerHTML = 'Set up your<br /><span>profile.</span>'
+    profileStatus.textContent = 'A few short steps, then you can open Daily Seven.'
+    showProfileStep(0)
+  }
+  document.title = `kinda. · ${mode === 'edit' ? 'Edit profile' : 'Set up profile'}`
+}
+
+function renderDailySeven(profiles) {
+  dailySevenCards.replaceChildren()
+  for (const profile of profiles) {
+    if (!profile || typeof profile.displayName !== 'string' ||
+        typeof profile.photo !== 'string' || !profile.photo.startsWith('data:image/jpeg;base64,')) continue
+    const card = document.createElement('article')
+    card.className = 'daily-seven-card'
+    const image = new Image()
+    image.alt = ''
+    image.src = profile.photo
+    const content = document.createElement('div')
+    const heading = document.createElement('h2')
+    heading.textContent = Number.isInteger(profile.age)
+      ? `${profile.displayName}, ${profile.age}`
+      : profile.displayName
+    const bio = document.createElement('p')
+    bio.textContent = profile.bio || ''
+    const interests = document.createElement('p')
+    interests.className = 'daily-seven-interests'
+    interests.textContent = Array.isArray(profile.interests) ? profile.interests.join(' · ') : ''
+    content.append(heading, bio, interests)
+    card.append(image, content)
+    dailySevenCards.append(card)
+  }
+}
+
+function clearReviewImages() {
+  for (const url of reviewImageUrls) URL.revokeObjectURL(url)
+  reviewImageUrls = []
+}
+
+async function loadVerificationStatus() {
+  startVerification.hidden = true
+  verificationStatus.textContent = 'Checking identity-review status...'
+  try {
+    const response = await fetch('/api/verification', {
+      headers: { Authorization: `Bearer ${idToken}` },
+      cache: 'no-store',
+    })
+    const body = await response.json().catch(() => ({}))
+    if (response.status === 401) {
+      clearSession('Your sign-in expired. Please sign in again.')
+      return
+    }
+    if (!response.ok) {
+      verificationStatus.textContent = body.error || 'Could not load identity-review status.'
+      return
+    }
+    const status = body.verification?.status
+    if (status === 'pending') {
+      verificationStatus.textContent = 'Your private photo is awaiting manual review.'
+    } else if (status === 'approved') {
+      verificationStatus.textContent = 'Identity review approved. This does not by itself verify age or enrollment.'
+    } else if (status === 'rejected') {
+      verificationStatus.textContent = 'The reviewer could not confirm the match. You may request another review.'
+      startVerification.hidden = false
+    } else {
+      verificationStatus.textContent = 'Identity review is optional. Your profile remains private.'
+      startVerification.hidden = false
+    }
+  } catch {
+    verificationStatus.textContent = 'Could not reach identity review.'
+  }
+}
+
+async function beginVerification() {
+  startVerification.disabled = true
+  verificationStatus.textContent = 'Preparing a one-time capture challenge...'
+  try {
+    const response = await fetch('/api/verification-challenge', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${idToken}`,
+      },
+      body: '{}',
+      cache: 'no-store',
+    })
+    const body = await response.json().catch(() => ({}))
+    if (response.status === 401) {
+      clearSession('Your sign-in expired. Please sign in again.')
+      return
+    }
+    if (!response.ok) {
+      verificationStatus.textContent = body.error || 'Could not start identity review.'
+      return
+    }
+    verificationChallenge = body
+    verificationCode.textContent = body.code
+    verificationPhoto.value = ''
+    verificationConsent.checked = false
+    verificationCaptureStatus.textContent = 'The challenge expires in 10 minutes.'
+    verificationCapture.hidden = false
+    verificationStatus.textContent = ''
+  } catch {
+    verificationStatus.textContent = 'Could not reach identity review.'
+  } finally {
+    startVerification.disabled = false
+  }
+}
+
+function jpegDataUrl(file) {
+  if (!file || file.type !== 'image/jpeg' || file.size < 4 ||
+      file.size > MAX_VERIFICATION_PHOTO_BYTES) {
+    throw new Error('Choose a new JPEG photo no larger than 650 KB.')
+  }
+  return file.arrayBuffer().then(buffer => {
+    const bytes = new Uint8Array(buffer)
+    if (bytes[0] !== 0xff || bytes[1] !== 0xd8 ||
+        bytes.at(-2) !== 0xff || bytes.at(-1) !== 0xd9) {
+      throw new Error('That file is not a valid JPEG.')
+    }
+    let binary = ''
+    for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+      binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000))
+    }
+    return `data:image/jpeg;base64,${btoa(binary)}`
+  })
+}
+
+async function submitVerificationRequest() {
+  if (!verificationChallenge?.challengeId || !verificationConsent.checked) {
+    verificationCaptureStatus.textContent = 'Accept the notice and request a challenge before submitting.'
+    return
+  }
+  const [file] = verificationPhoto.files ?? []
+  if (!file) {
+    verificationCaptureStatus.textContent = 'Take a new photo that includes you and the written code.'
+    return
+  }
+
+  submitVerification.disabled = true
+  verificationCaptureStatus.textContent = 'Submitting your private photo...'
+  try {
+    const photo = await jpegDataUrl(file)
+    const response = await fetch('/api/verification', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${idToken}`,
+      },
+      body: JSON.stringify({ challengeId: verificationChallenge.challengeId, photo }),
+      cache: 'no-store',
+    })
+    const body = await response.json().catch(() => ({}))
+    if (response.status === 401) {
+      clearSession('Your sign-in expired. Please sign in again.')
+      return
+    }
+    if (!response.ok) {
+      verificationCaptureStatus.textContent = body.error || 'Could not submit the photo.'
+      return
+    }
+    verificationChallenge = null
+    verificationPhoto.value = ''
+    verificationCapture.hidden = true
+    verificationStatus.textContent = 'Your original photo is private and will be deleted after a manual decision.'
+    await loadVerificationStatus()
+  } catch (error) {
+    verificationCaptureStatus.textContent = error.message || 'Could not prepare the photo.'
+  } finally {
+    submitVerification.disabled = false
+  }
+}
+
+function renderReviewQueue(requests) {
+  clearReviewImages()
+  reviewRequests.replaceChildren()
+  if (!requests.length) {
+    reviewStatus.textContent = 'No pending requests.'
+    return
+  }
+  reviewStatus.textContent = `${requests.length} pending request${requests.length === 1 ? '' : 's'}.`
+  for (const request of requests) {
+    const card = document.createElement('article')
+    card.className = 'review-request'
+    const heading = document.createElement('h2')
+    heading.textContent = request.displayName || 'Student account'
+    const account = document.createElement('p')
+    account.textContent = request.email
+    const challenge = document.createElement('p')
+    challenge.textContent = `One-time code: ${request.code}`
+    const submitted = document.createElement('p')
+    submitted.textContent = `Submitted: ${new Date(request.submittedAt).toLocaleString()}`
+    const imageStatus = document.createElement('p')
+    imageStatus.className = 'field-status'
+    imageStatus.textContent = 'Load the private original to review it.'
+    const loadImage = document.createElement('button')
+    loadImage.type = 'button'
+    loadImage.textContent = 'Load private photo'
+    let privatePhotoUrl = ''
+    const decisionButtons = document.createElement('div')
+    decisionButtons.className = 'daily-seven-actions'
+    const approve = document.createElement('button')
+    approve.type = 'button'
+    approve.textContent = 'Approve identity match'
+    approve.disabled = true
+    const reject = document.createElement('button')
+    reject.type = 'button'
+    reject.textContent = 'Reject'
+    reject.disabled = true
+
+    loadImage.addEventListener('click', async () => {
+      loadImage.disabled = true
+      imageStatus.textContent = 'Loading private photo...'
+      try {
+        const response = await fetch(
+          '/api/verification-review',
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${idToken}`,
+            },
+            body: JSON.stringify({ action: 'photo', uid: request.uid }),
+            cache: 'no-store',
+          },
+        )
+        if (response.status === 401) {
+          clearSession('Your reviewer sign-in expired.')
+          return
+        }
+        if (!response.ok || response.headers.get('content-type')?.split(';')[0] !== 'image/jpeg') {
+          imageStatus.textContent = 'The private photo is unavailable.'
+          return
+        }
+        privatePhotoUrl = URL.createObjectURL(await response.blob())
+        reviewImageUrls.push(privatePhotoUrl)
+        const image = new Image()
+        image.alt = 'Private identity-review photo'
+        image.onload = () => {
+          imageStatus.textContent = 'Compare the face and written code with the authorized school source.'
+          approve.disabled = false
+          reject.disabled = false
+        }
+        image.onerror = () => {
+          URL.revokeObjectURL(privatePhotoUrl)
+          reviewImageUrls = reviewImageUrls.filter(url => url !== privatePhotoUrl)
+          privatePhotoUrl = ''
+          image.remove()
+          imageStatus.textContent = 'The private photo could not be displayed; no decision can be recorded.'
+        }
+        image.src = privatePhotoUrl
+        card.insertBefore(image, imageStatus)
+      } catch {
+        imageStatus.textContent = 'Could not load the private photo.'
+      } finally {
+        loadImage.disabled = false
+      }
+    })
+
+    async function decide(decision) {
+      approve.disabled = true
+      reject.disabled = true
+      try {
+        const response = await fetch('/api/verification-review', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${idToken}`,
+          },
+          body: JSON.stringify({ uid: request.uid, decision }),
+          cache: 'no-store',
+        })
+        const body = await response.json().catch(() => ({}))
+        if (response.status === 401) {
+          clearSession('Your reviewer sign-in expired.')
+          return
+        }
+        if (!response.ok) {
+          imageStatus.textContent = body.error || 'Could not record this decision.'
+          approve.disabled = false
+          reject.disabled = false
+          return
+        }
+        URL.revokeObjectURL(privatePhotoUrl)
+        reviewImageUrls = reviewImageUrls.filter(url => url !== privatePhotoUrl)
+        card.remove()
+        await loadReviewerQueue()
+      } catch {
+        imageStatus.textContent = 'Could not record this decision.'
+        approve.disabled = false
+        reject.disabled = false
+      }
+    }
+
+    approve.addEventListener('click', () => decide('approved'))
+    reject.addEventListener('click', () => decide('rejected'))
+    decisionButtons.append(approve, reject)
+    card.append(heading, account, challenge, submitted, loadImage, imageStatus, decisionButtons)
+    reviewRequests.append(card)
+  }
+}
+
+async function loadReviewerQueue() {
+  authPanel.hidden = true
+  setupPanel.hidden = true
+  dailySevenPanel.hidden = true
+  reviewPanel.hidden = false
+  reviewStatus.textContent = 'Loading pending requests...'
+  document.title = 'kinda. · Identity review'
+  try {
+    const response = await fetch('/api/verification-review', {
+      headers: { Authorization: `Bearer ${idToken}` },
+      cache: 'no-store',
+    })
+    const body = await response.json().catch(() => ({}))
+    if (response.status === 401) {
+      clearSession('Your reviewer sign-in expired.')
+      return
+    }
+    if (!response.ok) {
+      reviewStatus.textContent = body.error || 'Could not load the review queue.'
+      return
+    }
+    renderReviewQueue(Array.isArray(body.requests) ? body.requests : [])
+  } catch {
+    reviewStatus.textContent = 'Could not reach the review queue.'
+  }
+}
+
+async function showDailySeven(profile = currentProfile) {
+  currentProfile = profile
+  setupPanel.hidden = true
+  authPanel.hidden = true
+  reviewPanel.hidden = true
+  dailySevenPanel.hidden = false
+  dailySevenSummary.textContent = `You're signed in${Number.isInteger(profile?.age) ? ` · age ${profile.age} (self-reported)` : ''}. Your profile is private unless you opt in and pass the required eligibility and moderation review.`
+  dailySevenStatus.textContent = 'Loading verified, opted-in profiles...'
+  dailySevenCards.replaceChildren()
+  document.title = 'kinda. · Daily Seven'
+
+  try {
+    const response = await fetch('/api/daily-seven', {
+      headers: { Authorization: `Bearer ${idToken}` },
+      cache: 'no-store',
+    })
+    const body = await response.json().catch(() => ({}))
+    if (response.status === 401) {
+      clearSession('Your sign-in expired. Please sign in again.')
+      return
+    }
+    if (!response.ok) {
+      dailySevenStatus.textContent = body.error || 'Daily Seven is temporarily unavailable.'
+      return
+    }
+    const profiles = Array.isArray(body.profiles) ? body.profiles : []
+    renderDailySeven(profiles)
+    dailySevenStatus.textContent = dailySevenCards.childElementCount
+      ? `Here are ${dailySevenCards.childElementCount} reviewed profiles for today.`
+      : 'No verified, reviewed, opted-in profiles are available yet. Your profile remains private.'
+  } catch {
+    dailySevenStatus.textContent = 'Could not reach Daily Seven right now.'
+  }
+  await loadVerificationStatus()
+}
+
 photoInput.addEventListener('change', async () => {
   const [file] = photoInput.files ?? []
   if (!file) return
@@ -230,16 +694,11 @@ async function loadProfile() {
       return
     }
     const profile = body.profile
-    profileForm.elements.displayName.value = profile?.displayName ?? ''
-    selectedPhoto = ''
-    storedPhoto = profile?.photo ?? ''
-    selectedInterests = profile?.interests ?? []
-    renderProfilePhoto(storedPhoto)
-    renderInterests()
-    profileStatus.textContent = profile
-      ? 'Your saved profile is loaded. It is not shown to other people.'
-      : 'Add your name, at least one photo, and any interests you want to share.'
-    photoStatus.textContent = storedPhoto ? 'Saved profile photo loaded.' : 'Choose at least one photo.'
+    if (Number.isInteger(profile?.age)) {
+      await showDailySeven(profile)
+    } else {
+      showProfileForm('setup', profile)
+    }
   } catch {
     profileStatus.textContent = 'Could not reach the profile service.'
   }
@@ -282,17 +741,22 @@ accountForm?.addEventListener('submit', async event => {
       accountStatus.textContent = 'Verification email sent. Open its link, then sign in to set up your account.'
       return
     }
-    if (typeof body.idToken !== 'string' || typeof body.email !== 'string') {
+    if (typeof body.idToken !== 'string' || typeof body.email !== 'string' ||
+        !['student', 'reviewer'].includes(body.role)) {
       accountStatus.textContent = 'Sign-in response was incomplete. Please try again.'
       return
     }
 
     idToken = body.idToken
+    accountRole = body.role
     setupEmail.textContent = `Signed in as ${body.email}.`
     authPanel.hidden = true
-    setupPanel.hidden = false
-    document.title = 'kinda. · Set up profile'
-    await loadProfile()
+    if (accountRole === 'reviewer') {
+      await loadReviewerQueue()
+    } else {
+      setupPanel.hidden = false
+      await loadProfile()
+    }
   } catch {
     accountStatus.textContent = signingUp
       ? 'Could not reach the account service.'
@@ -300,6 +764,14 @@ accountForm?.addEventListener('submit', async event => {
   } finally {
     submit.disabled = false
   }
+})
+
+profileNext.addEventListener('click', () => {
+  if (profileStep === 0 && !profileForm.reportValidity()) return
+  showProfileStep(Math.min(profileSteps.length - 1, profileStep + 1))
+})
+profileBack.addEventListener('click', () => {
+  showProfileStep(Math.max(0, profileStep - 1))
 })
 
 profileForm?.addEventListener('submit', async event => {
@@ -314,20 +786,23 @@ profileForm?.addEventListener('submit', async event => {
   submit.disabled = true
   profileStatus.textContent = 'Saving your profile...'
   const form = new FormData(profileForm)
+  const payload = {
+    displayName: String(form.get('displayName') ?? ''),
+    bio: String(form.get('bio') ?? ''),
+    interests: selectedInterests,
+    photo,
+    discoverable: discoverableInput.checked,
+  }
+  if (profileMode === 'setup') payload.birthDate = birthDateInput.value
 
   try {
     const response = await fetch('/api/profile', {
-      method: 'PUT',
+      method: profileMode === 'setup' ? 'POST' : 'PUT',
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${idToken}`,
       },
-      body: JSON.stringify({
-        displayName: String(form.get('displayName') ?? ''),
-        bio: '',
-        interests: selectedInterests,
-        photo,
-      }),
+      body: JSON.stringify(payload),
     })
     const body = await response.json().catch(() => ({}))
     if (response.status === 401) {
@@ -342,8 +817,7 @@ profileForm?.addEventListener('submit', async event => {
     selectedPhoto = ''
     photoInput.value = ''
     renderProfilePhoto(storedPhoto)
-    photoStatus.textContent = 'Profile photo saved.'
-    profileStatus.textContent = 'Profile saved. It will remain private until the safety steps are complete.'
+    await showDailySeven(body.profile)
   } catch {
     profileStatus.textContent = 'Could not reach the profile service.'
   } finally {
@@ -351,7 +825,22 @@ profileForm?.addEventListener('submit', async event => {
   }
 })
 
+editProfile?.addEventListener('click', () => {
+  if (idToken) showProfileForm('edit', currentProfile)
+})
+
+startVerification?.addEventListener('click', beginVerification)
+submitVerification?.addEventListener('click', submitVerificationRequest)
+cancelVerification?.addEventListener('click', () => {
+  verificationChallenge = null
+  verificationPhoto.value = ''
+  verificationCapture.hidden = true
+  verificationCaptureStatus.textContent = ''
+})
+
 signOut?.addEventListener('click', () => clearSession('Signed out. Sign in to continue.'))
+dailySignOut?.addEventListener('click', () => clearSession('Signed out. Sign in to continue.'))
+reviewSignOut?.addEventListener('click', () => clearSession('Signed out. Sign in to continue.'))
 
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('/service-worker.js', { scope: '/' }).catch(() => {

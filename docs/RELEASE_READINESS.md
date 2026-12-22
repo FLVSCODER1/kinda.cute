@@ -2,7 +2,13 @@
 
 Status: **not approved for public launch**
 
-Production serves an installable app shell with email/password account creation, verified sign-in, and private profile-draft setup. Account creation checks the `student.allenisd.org` domain; it does not verify age or current campus. The fictional Daily Seven and enrollment lab are included only in protected preview builds. There are no live discovery, match, or messaging services.
+Production serves an installable app with email/password account creation,
+verified sign-in, short first-time profile setup, profile editing, and a
+read-only Daily Seven screen. Daily Seven contains no fictional cards; it reads
+only reviewed, opted-in candidates from a server-managed projection. The
+current backend has no trusted eligibility provider or projection publisher,
+so no real candidates are returned. The old fictional Daily Seven and
+enrollment lab remain protected-preview-only.
 
 ## Implemented and tested
 
@@ -15,22 +21,43 @@ Production serves an installable app shell with email/password account creation,
 - Private notification categories, mute, global privacy and quiet hours
 - Session revocation, expiry, isolation, erasure and emergency pause fixtures
 - Distributed per-email signup/sign-in throttling with synthetic fail-closed tests
-- Verified sign-in and private profile-draft setup flow
+- Verified sign-in and private profile setup/edit flow
+- One-time self-reported date of birth stored separately; only calculated age
+  is returned, and it is not used as eligibility evidence
+- Weighted Daily Seven ranking that fails closed on missing trusted eligibility,
+  peer-age compatibility, opt-in, or moderation approval
+- Optional one-time photo challenge and manually reviewed identity-match queue,
+  restricted to admin-provisioned Firebase reviewer claims; original capture
+  metadata is preserved only while pending, then the photo is deleted
 - Contact-detail filtering and public-build separation
 - Installable PWA manifest, platform icons, mobile safe-area layout, and static-only offline shell
 
-The most recent full local suite passed 103 tests. The throttle uses Firestore
-and requires quota verification in the deployed Spark project.
+The full local suite covers synthetic identities and stores. The throttle and
+account setup require a working Firestore database and quota verification in
+the deployed project.
 
 ## Required before live enrollment
 
-1. Add a production eligibility adapter that receives only verified evidence.
-2. Add an authoritative account adapter for the exact `student.allenisd.org` domain and revocation.
-3. Use durable shared storage on isolated deployed workers and rerun outage, race and deletion tests.
-4. Build real profile review, moderation, chat, reporting, blocking and account-deletion routes.
-5. Exercise fictional end-to-end accounts on protected staging with accessibility and time-shift coverage.
-6. Approve rollback and emergency-disable procedures with named operational owners.
+1. Add a production eligibility adapter that supplies trusted age and current
+   enrollment evidence; a self-reported birth date or identity-photo match is
+   not sufficient.
+2. Add a server-side publisher for `discoverableProfiles` that requires current
+   eligibility, explicit opt-in, and moderation approval. Never query private
+   profile drafts as discovery candidates.
+3. Use durable shared storage on isolated deployed workers and rerun outage,
+   race and deletion tests.
+4. Build real mutual-consent interactions, moderation, reporting, blocking and
+   account-deletion routes before enabling likes, matches, or messaging.
+5. Exercise fictional end-to-end accounts on protected staging with
+   accessibility and time-shift coverage.
+6. Approve rollback and emergency-disable procedures with named operational
+   owners.
+7. Approve the manual identity-review process, reviewer provisioning, source
+   access, retention/TTL configuration and staff training before collecting
+   real students' photos.
 
 ## Launch gate
 
-Keep student discovery and interaction unavailable until every item above has a named owner and recorded evidence. A passing simulation, working domain gate or successful account creation alone is not launch approval.
+Keep real-student discovery and interaction unavailable until every item above
+has a named owner and recorded evidence. A passing simulation, working domain
+gate or successful account creation alone is not launch approval.

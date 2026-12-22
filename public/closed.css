@@ -158,6 +158,166 @@ h1 span {
   min-height: 0;
   padding: 10px;
 }
+.profile-step {
+  display: grid;
+  gap: 8px;
+}
+.profile-step[hidden],
+#profile-step-controls[hidden],
+#profile-submit[hidden],
+#account-age[hidden],
+#daily-seven-panel[hidden] {
+  display: none;
+}
+#review-panel[hidden],
+#verification-capture[hidden] {
+  display: none;
+}
+.verification-entry {
+  display: grid;
+  gap: 8px;
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.verification-capture {
+  display: grid;
+  gap: 12px;
+  margin-top: 18px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: #fff8f2;
+}
+.verification-capture h2 {
+  margin: 0;
+  font-size: 20px;
+}
+.verification-code {
+  margin: 0;
+  padding: 12px;
+  border: 1px dashed var(--accent);
+  border-radius: 12px;
+  color: var(--accent);
+  background: var(--paper);
+  font: 800 24px/1.2 ui-monospace, monospace;
+  letter-spacing: 0.18em;
+  text-align: center;
+}
+.verification-capture input[type='file'] {
+  width: 100%;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper);
+}
+.verification-capture .daily-seven-actions {
+  margin-top: 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.review-requests {
+  display: grid;
+  gap: 14px;
+  margin-top: 18px;
+}
+.review-request {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--paper);
+}
+.review-request h2,
+.review-request p {
+  margin: 0;
+}
+.review-request p {
+  color: var(--sub);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.review-request img {
+  display: block;
+  width: min(100%, 360px);
+  max-height: 480px;
+  border-radius: 12px;
+  object-fit: contain;
+  background: #f5eeee;
+}
+.review-request button {
+  min-height: 42px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  color: var(--accent);
+  background: var(--paper);
+  font-weight: 750;
+  cursor: pointer;
+}
+.review-request button:disabled {
+  cursor: wait;
+  opacity: 0.55;
+}
+.profile-step-controls,
+.daily-seven-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.profile-step-controls .mode-switch {
+  margin: 0;
+}
+.discoverable-choice {
+  display: flex !important;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 8px;
+}
+.discoverable-choice input {
+  width: auto;
+  min-height: auto;
+  margin-top: 4px;
+}
+.daily-seven-cards {
+  display: grid;
+  gap: 12px;
+  margin-top: 16px;
+}
+.daily-seven-card {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--paper);
+}
+.daily-seven-card img {
+  display: block;
+  width: 72px;
+  height: 72px;
+  border-radius: 14px;
+  object-fit: cover;
+}
+.daily-seven-card h2,
+.daily-seven-card p {
+  margin: 0;
+}
+.daily-seven-card p {
+  color: var(--sub);
+  font-size: 13px;
+}
+.daily-seven-card .daily-seven-interests {
+  margin-top: 4px;
+}
+.daily-seven-actions {
+  margin-top: 16px;
+  border-top: 1px solid var(--line);
+}
 .account-form input:focus-visible {
   outline: 3px solid #df21474d;
   border-color: var(--accent);

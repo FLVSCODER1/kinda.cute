@@ -25,10 +25,10 @@
         <p class="eyebrow">Allen High pilot</p>
         <h1 id="welcome-title">A little closer.<br /><span>A lot more thoughtful.</span></h1>
         <p class="description" id="auth-description">
-          Sign in with your verified Allen ISD student email to set up your account.
+          Sign in with your verified student account or authorized reviewer account.
         </p>
         <form id="account-form" class="account-form">
-          <label for="account-email">Student email</label>
+          <label for="account-email">School email</label>
           <input id="account-email" name="email" type="email" autocomplete="email" required />
           <label for="account-password">Password</label>
           <input id="account-password" name="password" type="password" autocomplete="current-password" minlength="8" maxlength="128" required />
@@ -42,33 +42,95 @@
         <h1 id="setup-title">Set up your<br /><span>profile.</span></h1>
         <p id="setup-email" class="description"></p>
         <form id="profile-form" class="account-form">
-          <label for="profile-name">First name</label>
-          <input id="profile-name" name="displayName" maxlength="32" autocomplete="nickname" required />
-          <label for="profile-photo">Profile photo (at least one required)</label>
-          <input id="profile-photo" name="photo" type="file" accept="image/jpeg,image/png,image/webp" />
-          <div id="profile-photo-preview" class="profile-photo-preview" aria-label="Profile photo preview"></div>
-          <p id="photo-status" class="field-status" role="status" aria-live="polite"></p>
-          <label for="profile-interest">Interests</label>
-          <div class="interest-composer">
-            <input id="profile-interest" maxlength="36" autocomplete="off" placeholder="Add your own, like bass" />
-            <button id="add-interest" type="button">Add</button>
-          </div>
-          <p id="interest-help" class="field-status">Choose up to 12 interests from suggestions or add your own.</p>
-          <p id="interest-count" class="field-status"></p>
-          <div id="selected-interests" class="interest-chips" aria-label="Selected interests"></div>
-          <div class="suggested-interests">
-            <div class="suggested-heading">
-              <strong>Suggested interests</strong>
-              <button id="more-interests" type="button">Show more</button>
+          <section class="profile-step" data-step="0">
+            <label for="profile-name">First name</label>
+            <input id="profile-name" name="displayName" maxlength="32" autocomplete="nickname" required />
+            <div id="birth-date-field">
+              <label for="profile-birth-date">Date of birth</label>
+              <input id="profile-birth-date" name="birthDate" type="date" autocomplete="bday" required />
             </div>
-            <div id="interest-options" class="interest-chips"></div>
+            <p id="account-age" class="field-status" hidden></p>
+            <p class="field-status">We use this to calculate the age shown on your account. It is self-reported and does not verify eligibility.</p>
+          </section>
+          <section class="profile-step" data-step="1" hidden>
+            <label for="profile-photo">Profile photo (at least one required)</label>
+            <input id="profile-photo" name="photo" type="file" accept="image/jpeg,image/png,image/webp" />
+            <div id="profile-photo-preview" class="profile-photo-preview" aria-label="Profile photo preview"></div>
+            <p id="photo-status" class="field-status" role="status" aria-live="polite"></p>
+          </section>
+          <section class="profile-step" data-step="2" hidden>
+            <label for="profile-bio">A little about you (optional)</label>
+            <textarea id="profile-bio" name="bio" maxlength="300" rows="3"></textarea>
+            <label for="profile-interest">Interests</label>
+            <div class="interest-composer">
+              <input id="profile-interest" maxlength="36" autocomplete="off" placeholder="Add your own, like bass" />
+              <button id="add-interest" type="button">Add</button>
+            </div>
+            <p id="interest-help" class="field-status">Choose up to 12 interests from suggestions or add your own.</p>
+            <p id="interest-count" class="field-status"></p>
+            <div id="selected-interests" class="interest-chips" aria-label="Selected interests"></div>
+            <div class="suggested-interests">
+              <div class="suggested-heading">
+                <strong>Suggested interests</strong>
+                <button id="more-interests" type="button">Show more</button>
+              </div>
+              <div id="interest-options" class="interest-chips"></div>
+            </div>
+            <label class="discoverable-choice">
+              <input id="profile-discoverable" name="discoverable" type="checkbox" />
+              Allow my profile to be considered for Daily Seven after eligibility review.
+            </label>
+          </section>
+          <div id="profile-step-controls" class="profile-step-controls">
+            <button id="profile-back" type="button" class="mode-switch" hidden>Back</button>
+            <button id="profile-next" type="button" class="closed">Continue</button>
           </div>
-          <button class="closed" type="submit">Save profile</button>
+          <button id="profile-submit" class="closed" type="submit" hidden>Complete setup</button>
         </form>
         <p id="profile-status" class="footnote" role="status" aria-live="polite">
           Your profile stays private and is not shown to other people.
         </p>
         <button id="sign-out" class="mode-switch" type="button">Sign out</button>
+      </section>
+      <section id="daily-seven-panel" class="welcome" aria-labelledby="daily-seven-title" hidden>
+        <p class="eyebrow">Daily Seven</p>
+        <h1 id="daily-seven-title">Your next<br /><span>chapter.</span></h1>
+        <p id="daily-seven-summary" class="description"></p>
+        <p id="daily-seven-status" class="field-status" role="status" aria-live="polite"></p>
+        <div id="daily-seven-cards" class="daily-seven-cards"></div>
+        <div class="verification-entry">
+          <p id="verification-status" class="field-status" role="status" aria-live="polite"></p>
+          <button id="start-verification" class="mode-switch" type="button">Request manual identity review</button>
+        </div>
+        <section id="verification-capture" class="verification-capture" aria-labelledby="verification-title" hidden>
+          <h2 id="verification-title">Take a new photo</h2>
+          <p class="field-status">Write this one-time code on paper and include it beside you in a new photo. An authorized reviewer will compare it with the school source.</p>
+          <p class="verification-code" id="verification-code"></p>
+          <label for="verification-photo">New JPEG photo (up to 650 KB)</label>
+          <input id="verification-photo" type="file" accept="image/jpeg" capture="user" />
+          <p class="field-status">The original file is kept private for review and may contain location or device metadata. It is deleted after a decision. Do not include an ID or other documents.</p>
+          <label class="discoverable-choice">
+            <input id="verification-consent" type="checkbox" />
+            I agree to submit this photo for manual identity review.
+          </label>
+          <p id="verification-capture-status" class="field-status" role="status" aria-live="polite"></p>
+          <div class="daily-seven-actions">
+            <button id="submit-verification" class="closed" type="button">Submit for review</button>
+            <button id="cancel-verification" class="mode-switch" type="button">Cancel</button>
+          </div>
+        </section>
+        <div class="daily-seven-actions">
+          <button id="edit-profile" class="mode-switch" type="button">Edit profile</button>
+          <button id="daily-sign-out" class="mode-switch" type="button">Sign out</button>
+        </div>
+      </section>
+      <section id="review-panel" class="welcome review-panel" aria-labelledby="review-title" hidden>
+        <p class="eyebrow">Authorized reviewers only</p>
+        <h1 id="review-title">Identity<br /><span>review queue.</span></h1>
+        <p class="description">Compare the submitted photo and one-time code against the authorized school source. Do not download or retain copies.</p>
+        <p id="review-status" class="field-status" role="status" aria-live="polite"></p>
+        <div id="review-requests" class="review-requests"></div>
+        <button id="review-sign-out" class="mode-switch" type="button">Sign out</button>
       </section>
     </main>
     <footer>

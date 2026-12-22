@@ -1,5 +1,6 @@
 import { hasContact } from '../public/safety.mjs'
 import { clean, key } from '../public/interests.mjs'
+import { ageAt } from '../src/eligibility.mjs'
 
 const MAX_PROFILE_PHOTO_LENGTH = 700 * 1024
 
@@ -18,13 +19,17 @@ export function validateProfile(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     return { valid: false, error: 'Profile must be an object.' }
   }
-  const allowed = new Set(['displayName', 'bio', 'interests', 'photo'])
+  const allowed = new Set(['displayName', 'bio', 'interests', 'photo', 'discoverable'])
   if (Object.keys(value).some(key => !allowed.has(key))) {
     return { valid: false, error: 'Profile contains unsupported fields.' }
   }
 
   const { displayName, interests, photo } = value
+  const discoverable = value.discoverable ?? false
   const bio = value.bio ?? ''
+  if (typeof discoverable !== 'boolean') {
+    return { valid: false, error: 'Choose whether your profile may be considered for discovery.' }
+  }
   if (typeof displayName !== 'string' || displayName.trim().length < 1 ||
       displayName.trim().length > 32 || /[<>]/u.test(displayName)) {
     return { valid: false, error: 'Name must be 1–32 characters.' }
@@ -48,8 +53,30 @@ export function validateProfile(value) {
       bio: bio.trim(),
       interests: uniqueInterests,
       photo,
+      discoverable,
     },
   }
+}
+
+function parseBirthDate(value, now) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/u.test(value)) return null
+  const [year, month, day] = value.split('-').map(Number)
+  const timestamp = Date.UTC(year, month - 1, day)
+  const date = new Date(timestamp)
+  const today = new Date(now)
+  if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 ||
+      date.getUTCDate() !== day || timestamp > Date.UTC(
+        today.getUTCFullYear(),
+        today.getUTCMonth(),
+        today.getUTCDate(),
+      )) return null
+  return timestamp
+}
+
+function publicProfile(profile, now) {
+  const { birthDate, ...fields } = profile
+  const age = Number.isSafeInteger(birthDate) ? ageAt(birthDate, now) : null
+  return { ...fields, age }
 }
 
 const EMAIL_DOMAIN = 'student.allenisd.org'
@@ -112,18 +139,34 @@ export function createAccountService({ auth, store, clock = Date.now }) {
       const { uid, now } = await principal(idToken)
       const profile = await store.getProfile(uid, now)
       if (!profile) return null
-      return {
-        displayName: profile.displayName,
-        bio: profile.bio,
-        interests: profile.interests,
-        photo: profile.photo,
-        status: profile.status,
-        updatedAt: profile.updatedAt,
+      return publicProfile(profile, now)
+    },
+
+    async createProfile(idToken, input) {
+      const { uid, now } = await principal(idToken)
+      if (!input || typeof input !== 'object' || Array.isArray(input)) {
+        throw new AccountError(400, 'Profile data is required.')
       }
+      const birthDate = parseBirthDate(input.birthDate, now)
+      if (!birthDate) throw new AccountError(400, 'Enter a valid date of birth.')
+      const { birthDate: ignored, ...profileInput } = input
+      const result = validateProfile(profileInput)
+      if (!result.valid) throw new AccountError(400, result.error)
+      const { displayName, bio, interests } = result.value
+      if (hasContact(displayName) || hasContact(bio) || interests.some(hasContact)) {
+        throw new AccountError(400, 'Remove contact details and links from your profile.')
+      }
+      const saved = await store.createProfile(uid, result.value, birthDate, now)
+      if (!saved) throw new AccountError(409, 'Initial setup is already complete. Edit your profile instead.')
+      return publicProfile(saved, now)
     },
 
     async saveProfile(idToken, input) {
       const { uid, now } = await principal(idToken)
+      const existing = await store.getProfile(uid, now)
+      if (!existing?.birthDate) {
+        throw new AccountError(409, 'Complete initial setup before editing your profile.')
+      }
       const result = validateProfile(input)
       if (!result.valid) throw new AccountError(400, result.error)
       const { displayName, bio, interests } = result.value
@@ -132,14 +175,7 @@ export function createAccountService({ auth, store, clock = Date.now }) {
       }
       const saved = await store.saveProfile(uid, result.value, now)
       if (!saved) throw new AccountError(503, 'Profile storage is temporarily unavailable.')
-      return {
-        displayName: saved.displayName,
-        bio: saved.bio,
-        interests: saved.interests,
-        photo: saved.photo,
-        status: saved.status,
-        updatedAt: saved.updatedAt,
-      }
+      return publicProfile(saved, now)
     },
   }
 }

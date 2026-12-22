@@ -32,9 +32,9 @@ test('account API has no default closed gate', async () => {
 })
 
 test('account API rejects unsupported methods and cross-site calls', async () => {
-  const method = await request({ method: 'POST' })
+  const method = await request({ method: 'PATCH' })
   assert.equal(method.statusCode, 405)
-  assert.equal(method.headers.Allow, 'GET, PUT')
+  assert.equal(method.headers.Allow, 'GET, POST, PUT')
 
   const origin = await request({
     method: 'PUT',
