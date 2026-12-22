@@ -136,6 +136,12 @@ operations run, but TTL is required so abandoned submissions are deleted even
 when nobody returns to the app. Challenge lifetime is 10 minutes; pending
 photos expire after seven days.
 
+Verification looks up only the display name in the active profile collection.
+Status checks and bounded cleanup read metadata and delete expired pending
+requests in the same Firestore transaction. This protects a replacement
+submission at the same document path. These checks do not replace TTL.
+Run `node --test test/verification-store.test.mjs` for offline regression tests.
+
 ### Manual reviewer provisioning
 
 Reviewers sign in through the same page using an already provisioned,
