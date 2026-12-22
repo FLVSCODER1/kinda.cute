@@ -168,6 +168,19 @@ test('six challenge requests per 24 hours, resetting from the first request', as
   await f.service.createChallenge(STUDENT_TOKEN)
 })
 
+test('verification accepts 2 MiB exactly and rejects one byte over without consuming the code', async () => {
+  const f = fixture()
+  const { challengeId } = await f.service.createChallenge(STUDENT_TOKEN)
+  function submit(size) {
+    const bytes = Buffer.alloc(size)
+    bytes.writeUInt16BE(0xffd8, 0)
+    bytes.writeUInt16BE(0xffd9, size - 2)
+    return f.service.submit(STUDENT_TOKEN, { challengeId, photo: 'data:image/jpeg;base64,' + bytes.toString('base64') })
+  }
+  await assert.rejects(submit(2097153), { status: 400 })
+  assert.equal((await submit(2097152)).status, 'pending')
+})
+
 test('one-time challenge submits the untouched JPEG privately and cannot be replayed', async () => {
   const f = fixture()
   const challenge = await f.service.createChallenge(STUDENT_TOKEN)

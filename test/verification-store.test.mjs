@@ -30,22 +30,23 @@ for (const operation of ['status', 'purge']) {
       async runTransaction(work) {
         async function attempt(expiresAt) {
           const deletes = []
-          const row = { status: 'pending', submittedAt: 1, expiresAt: new Date(expiresAt) }
+          const row = { status: 'pending', submittedAt: 1, expiresAt: new Date(expiresAt), photoKey: 'fixture' }
           const snapshot = { exists: true, ref, data: () => row }
           const result = await work({
             async getAll(target, options) {
               assert.equal(target.path, ref.path)
-              assert.deepEqual(options.fieldMask, ['status', 'submittedAt', 'reviewedAt', 'expiresAt'])
+              assert.deepEqual(options.fieldMask, ['status', 'submittedAt', 'reviewedAt', 'expiresAt', 'photoKey'])
               return [snapshot]
             },
             async get(query) {
               assert.ok(query.isEqual(collection('identityVerificationRequests')
-                .select('status', 'expiresAt').where('expiresAt', '<=', new Date(100)).limit(50)))
+                .select('status', 'expiresAt', 'photoKey').where('expiresAt', '<=', new Date(100)).limit(3)))
               return { docs: expiresAt <= 100 ? [snapshot] : [] }
             },
             delete(target) { deletes.push(target.path) },
           })
-          assert.deepEqual(deletes, expiresAt <= 100 ? [ref.path] : [])
+          const parts = [0, 1, 2].map(i => ref.path + '/identityVerificationRequests/' + i)
+          assert.deepEqual(deletes, expiresAt <= 100 ? [...parts, ref.path] : [])
           return result
         }
         await attempt(100) // discarded transaction, not a committed deletion
@@ -59,3 +60,48 @@ for (const operation of ['status', 'purge']) {
     }
   })
 }
+
+test('large captures round-trip privately; incomplete or stale parts fail closed', async () => {
+  const uid = 'fixture'
+  const path = 'identityVerificationRequests/' + uid
+  const rows = new Map([['identityVerificationChallenges/' + uid,
+    { challengeId: 'one', expiresAt: new Date(50), code: '123456' }]])
+  const snapshot = ref => ({ exists: rows.has(ref.path), data: () => rows.get(ref.path) })
+  const store = createAccountStore({
+    collection,
+    async runTransaction(work) {
+      return work({
+        get: snapshot,
+        getAll: (...refs) => refs.map(snapshot),
+        set: (ref, data) => rows.set(ref.path, data),
+        delete: ref => rows.delete(ref.path),
+        update: (ref, data) => rows.set(ref.path, data),
+      })
+    },
+  })
+  const bytes = Buffer.alloc(2097152)
+  bytes.writeUInt16BE(0xffd8, 0)
+  bytes.writeUInt16BE(0xffd9, bytes.length - 2)
+  const photo = 'data:image/jpeg;base64,' + bytes.toString('base64')
+  assert.equal(await store.createVerificationRequest(uid, { challengeId: 'one', photo, expiresAt: 100 }, 1), true)
+  assert.equal(rows.size, 4)
+  assert.equal(rows.get(path).photo, undefined)
+  for (const row of rows.values()) {
+    assert.ok(Buffer.byteLength(JSON.stringify(row)) < 1024 * 1024)
+    assert.equal(row.expiresAt.getTime(), 100)
+  }
+  assert.equal(await store.getPendingVerificationPhoto(uid, 2), photo)
+  assert.equal(await store.getPendingVerificationPhoto(uid, 100), null)
+  const key = path + '/identityVerificationRequests/1'
+  const part = rows.get(key)
+  rows.delete(key)
+  assert.equal(await store.getPendingVerificationPhoto(uid, 2), null)
+  rows.set(key, { ...part, photoKey: 'different' })
+  assert.equal(await store.getPendingVerificationPhoto(uid, 2), null)
+  rows.set(key, part)
+  await store.decideVerificationRequest(uid, 'reviewer', 'rejected', 3)
+  assert.deepEqual([...rows.keys()], [path])
+  assert.equal(await store.getPendingVerificationPhoto(uid, 4), null)
+  rows.set(path, { status: 'pending', expiresAt: new Date(100), photo: 'legacy' })
+  assert.equal(await store.getPendingVerificationPhoto(uid, 5), 'legacy')
+})

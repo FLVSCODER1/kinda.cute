@@ -1,8 +1,20 @@
 import { cert, getApps, initializeApp } from 'firebase-admin/app'
 import { getAuth } from 'firebase-admin/auth'
-import { FieldPath, FieldValue, getFirestore } from 'firebase-admin/firestore'
+import { FieldValue, getFirestore } from 'firebase-admin/firestore'
 import { previewPhotos } from './cloudinary.mjs'
 import { rankDailySeven } from './discovery.mjs'
+
+// Three equal ASCII slices keep even a base64-encoded 2 MiB JPEG under
+// Firestore's 1 MiB per document. Reuse the collection group for TTL.
+function photoParts(ref) {
+  return [0, 1, 2].map(index => ref.collection('identityVerificationRequests').doc(String(index)))
+}
+
+function removeParts(transaction, ref, data) {
+  if (data?.photoKey) {
+    for (const part of photoParts(ref)) transaction.delete(part)
+  }
+}
 
 function timestampMillis(value) {
   if (value instanceof Date) return value.valueOf()
@@ -41,8 +53,6 @@ export function createAccountStore(db) {
   const rateRef = uid => db.collection('backendRateLimits').doc(uid)
   const verificationChallengeRef = uid => db.collection('identityVerificationChallenges').doc(uid)
   const verificationRequestRef = uid => db.collection('identityVerificationRequests').doc(uid)
-  const verificationRequestQuery = uid => db.collection('identityVerificationRequests')
-    .where(FieldPath.documentId(), '==', uid)
 
   const store = {
     async getProfile(uid) {
@@ -104,6 +114,7 @@ export function createAccountStore(db) {
         const current = existing.data()
         if (current?.status === 'approved' ||
             (current?.status === 'pending' && timestampMillis(current.expiresAt) > now)) return false
+        removeParts(transaction, request, current)
         if (existing.exists) transaction.delete(request)
         transaction.set(challengeDocument, {
           ...challenge,
@@ -128,12 +139,25 @@ export function createAccountStore(db) {
             !Number.isSafeInteger(input.expiresAt) || input.expiresAt <= now ||
             current?.status === 'approved' ||
             (current?.status === 'pending' && timestampMillis(current.expiresAt) > now)) return false
+        const split = input.photo.length > 900_000
+        if (split) {
+          const width = Math.ceil(input.photo.length / 3)
+          for (const [index, ref] of photoParts(request).entries()) {
+            transaction.set(ref, {
+              photoKey: input.challengeId,
+              segment: input.photo.slice(index * width, (index + 1) * width),
+              expiresAt: new Date(input.expiresAt),
+            })
+          }
+        } else {
+          removeParts(transaction, request, current)
+        }
         transaction.set(request, {
           uid,
           email: input.email,
           displayName: input.displayName,
           code: challenge.code,
-          photo: input.photo,
+          ...(split ? { photoKey: input.challengeId } : { photo: input.photo }),
           status: 'pending',
           submittedAt: now,
           expiresAt: new Date(input.expiresAt),
@@ -146,11 +170,12 @@ export function createAccountStore(db) {
     async getVerificationStatus(uid, now) {
       return db.runTransaction(async transaction => {
         const [snapshot] = await transaction.getAll(verificationRequestRef(uid), {
-          fieldMask: ['status', 'submittedAt', 'reviewedAt', 'expiresAt'],
+          fieldMask: ['status', 'submittedAt', 'reviewedAt', 'expiresAt', 'photoKey'],
         })
         if (!snapshot.exists) return null
         const value = snapshot.data()
         if (value.status === 'pending' && timestampMillis(value.expiresAt) <= now) {
+          removeParts(transaction, snapshot.ref, value)
           transaction.delete(snapshot.ref)
           return null
         }
@@ -165,13 +190,16 @@ export function createAccountStore(db) {
     async purgeExpiredVerificationRequests(now) {
       // A new submission reuses the same document path. Read and delete atomically.
       const expired = db.collection('identityVerificationRequests')
-        .select('status', 'expiresAt')
+        .select('status', 'expiresAt', 'photoKey')
         .where('expiresAt', '<=', new Date(now))
-        .limit(50)
+        .limit(3) // Include deleted photo bytes in the 10 MiB transaction budget.
       await db.runTransaction(async transaction => {
         const result = await transaction.get(expired)
         for (const document of result.docs) {
-          if (document.data().status === 'pending') transaction.delete(document.ref)
+          const data = document.data()
+          if (data.status !== 'pending') continue
+          removeParts(transaction, document.ref, data)
+          transaction.delete(document.ref)
         }
       })
     },
@@ -196,15 +224,21 @@ export function createAccountStore(db) {
     },
 
     async getPendingVerificationPhoto(uid, now) {
-      const result = await verificationRequestQuery(uid)
-        .select('status', 'expiresAt', 'photo')
-        .get()
-      const snapshot = result.docs[0]
-      if (!snapshot) return null
-      const request = snapshot.data()
-      if (request.status !== 'pending' ||
-          timestampMillis(request.expiresAt) <= now) return null
-      return request.photo
+      const ref = verificationRequestRef(uid)
+      return db.runTransaction(async transaction => {
+        const request = (await transaction.get(ref)).data()
+        if (request?.status !== 'pending' || timestampMillis(request.expiresAt) <= now) return null
+        if (!request.photoKey) return request.photo
+        const parts = await transaction.getAll(...photoParts(ref))
+        const segments = []
+        for (const snapshot of parts) {
+          const part = snapshot.data()
+          if (part?.photoKey !== request.photoKey || typeof part.segment !== 'string' ||
+              !part.segment || timestampMillis(part.expiresAt) <= now) return null
+          segments.push(part.segment)
+        }
+        return segments.length === 3 ? segments.join('') : null
+      })
     },
 
     async decideVerificationRequest(uid, reviewerUid, decision, now) {
@@ -214,6 +248,7 @@ export function createAccountStore(db) {
         const current = snapshot.data()
         if (!snapshot.exists || current.status !== 'pending' ||
             timestampMillis(current.expiresAt) <= now) return null
+        removeParts(transaction, request, current)
         transaction.update(request, {
           status: decision,
           reviewedAt: now,
@@ -221,6 +256,7 @@ export function createAccountStore(db) {
           email: FieldValue.delete(),
           displayName: FieldValue.delete(),
           photo: FieldValue.delete(),
+          photoKey: FieldValue.delete(),
           code: FieldValue.delete(),
           expiresAt: FieldValue.delete(),
         })

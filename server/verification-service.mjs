@@ -3,7 +3,7 @@ import { currentFirebaseIdentity, FirebaseIdentityError, isVerificationReviewer 
 
 const STUDENT_EMAIL = /^[^@\s]+@student\.allenisd\.org$/u
 const PHOTO_PREFIX = 'data:image/jpeg;base64,'
-const MAX_PHOTO_BYTES = 650 * 1024
+const MAX_PHOTO_BYTES = 2 * 1024 * 1024
 const CHALLENGE_LIFETIME = 10 * 60 * 1000
 const CHALLENGE_LIMIT = 6
 const REQUEST_LIFETIME = 7 * 24 * 60 * 60 * 1000

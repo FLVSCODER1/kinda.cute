@@ -6,7 +6,8 @@ const headers = {
   'Cross-Origin-Resource-Policy': 'same-origin',
   'X-Content-Type-Options': 'nosniff',
 }
-const MAX_BODY_BYTES = 950 * 1024
+// Allow for base64 expansion and the challenge ID. The service checks decoded bytes.
+const MAX_BODY_BYTES = 3 * 1024 * 1024
 
 function reply(res, status, body) {
   for (const [key, value] of Object.entries(headers)) res.setHeader(key, value)
@@ -75,5 +76,5 @@ export function createVerificationHandler({
   }
 }
 
-export const config = { api: { bodyParser: { sizeLimit: '1mb' } } }
+export const config = { api: { bodyParser: { sizeLimit: '3mb' } } }
 export default createVerificationHandler()

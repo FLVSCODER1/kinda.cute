@@ -4,7 +4,7 @@ export function verificationPhotoInfo(file) {
   const details = `${size.toLocaleString('en-US')} bytes · ${type || 'unknown type'}`
   const errors = []
   if (size < 4) errors.push('The file is empty or incomplete. Retake the photo.')
-  if (size > 650 * 1024) errors.push('Too large. Choose a JPEG up to 665,600 bytes (650 KiB).')
+  if (size > 2 * 1024 * 1024) errors.push('Too large. Choose a JPEG up to 2 MB (2,097,152 bytes).')
   if (!type) errors.push('Your browser could not identify the format. Choose a JPEG.')
   else if (type !== 'image/jpeg') errors.push('Unsupported format. Choose a JPEG (image/jpeg).')
   return { details, error: errors.join(' ') }
