@@ -22,7 +22,7 @@ enrollment lab remain protected-preview-only.
 - Session revocation, expiry, isolation, erasure and emergency pause fixtures
 - Distributed per-email signup/sign-in throttling with synthetic fail-closed tests
 - Verified sign-in and private profile setup/edit flow
-- One-time self-reported date of birth stored separately; only calculated age
+- One-time self-reported date of birth stored on the private profile; only calculated age
   is returned, and it is not used as eligibility evidence
 - Weighted Daily Seven ranking that fails closed on missing trusted eligibility,
   peer-age compatibility, opt-in, or moderation approval

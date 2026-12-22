@@ -60,7 +60,7 @@ function fixture({ claims = token, user = null, rateLimit = true } = {}) {
 
 test('requires a verified student domain and checks Firebase revocation', async () => {
   const f = fixture()
-  const profile = { displayName: 'Kai', bio: '', interests: [], photo: PHOTO }
+  const profile = { displayName: 'Kai', lastName: 'O’Neil', bio: '', interests: [], photo: PHOTO }
   await f.service.createProfile(ID_TOKEN, { ...profile, birthDate: '2009-12-20' })
   await f.service.saveProfile(ID_TOKEN, profile)
   assert.deepEqual(f.calls, [
@@ -92,14 +92,15 @@ test('requires a verified student domain and checks Firebase revocation', async 
 test('profiles remain private and never accept identity or verification fields', async () => {
   const f = fixture()
   const result = await f.service.createProfile(ID_TOKEN, {
-    displayName: '  Kai  ',
+    displayName: '  Kai  ', lastName: 'O’Neil',
     bio: '  Likes music.  ',
     interests: ['Music', 'Art', 'Music'],
     photo: PHOTO,
     birthDate: '2009-12-21',
   })
   assert.deepEqual(result, {
-    displayName: 'Kai',
+    firstName: 'Kai',
+    displayName: 'Kai', lastName: 'O’Neil',
     bio: 'Likes music.',
     interests: ['Music', 'Art'],
     photo: PHOTO,
@@ -118,7 +119,7 @@ test('initial setup validates and locks the private birth date while allowing pr
   for (const birthDate of ['2026-02-30', '2027-01-01', '2009-1-01', '']) {
     const f = fixture()
     await assert.rejects(f.service.createProfile(ID_TOKEN, {
-      displayName: 'Kai',
+      displayName: 'Kai', lastName: 'O’Neil',
       bio: '',
       interests: [],
       photo: PHOTO,
@@ -128,14 +129,14 @@ test('initial setup validates and locks the private birth date while allowing pr
 
   const f = fixture()
   await f.service.createProfile(ID_TOKEN, {
-    displayName: 'Kai',
+    displayName: 'Kai', lastName: 'O’Neil',
     bio: '',
     interests: [],
     photo: PHOTO,
     birthDate: '2009-12-21',
   })
   await assert.rejects(f.service.createProfile(ID_TOKEN, {
-    displayName: 'Kai',
+    displayName: 'Kai', lastName: 'O’Neil',
     bio: '',
     interests: [],
     photo: PHOTO,
@@ -143,14 +144,14 @@ test('initial setup validates and locks the private birth date while allowing pr
   }), error => error instanceof AccountError && error.status === 409)
 
   await assert.rejects(f.service.saveProfile(ID_TOKEN, {
-    displayName: 'Kai',
+    displayName: 'Kai', lastName: 'O’Neil',
     bio: '',
     interests: [],
     photo: PHOTO,
     birthDate: '2010-12-21',
   }), error => error instanceof AccountError && error.status === 400)
   const edited = await f.service.saveProfile(ID_TOKEN, {
-    displayName: 'Kai Two',
+    displayName: 'Kai Two', lastName: 'O’Neil',
     bio: '',
     interests: [],
     photo: PHOTO,
@@ -161,11 +162,14 @@ test('initial setup validates and locks the private birth date while allowing pr
 })
 
 test('rejects contact details, oversized fields, unexpected keys, and rate-limit denial', async () => {
-  const valid = { displayName: 'Kai', bio: '', interests: [], photo: PHOTO }
+  const valid = { displayName: 'Kai', lastName: 'O’Neil', bio: '', interests: [], photo: PHOTO }
   for (const input of [
     { ...valid, displayName: 'Kai@school.example' },
     { ...valid, bio: 'Reach me at 202-555-0142' },
     { ...valid, interests: ['https://example.invalid'] },
+    { ...valid, lastName: ' ' },
+    { ...valid, lastName: 'user@site.com' },
+    { ...valid, photoVerified: true },
     { ...valid, email: token.email },
     { ...valid, bio: 'x'.repeat(301) },
     { ...valid, bio: '<script>alert(1)</script>' },
@@ -200,7 +204,7 @@ test('rate limit and storage failure stop writes after first authentication', as
     },
     clock: () => now,
   })
-  const profile = { displayName: 'Kai', bio: '', interests: [], photo: PHOTO }
+  const profile = { displayName: 'Kai', lastName: 'O’Neil', bio: '', interests: [], photo: PHOTO }
   await assert.rejects(f.service.saveProfile(ID_TOKEN, profile), error =>
     error instanceof AccountError && error.status === 503,
   )

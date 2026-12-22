@@ -70,7 +70,7 @@ function fixture() {
       return true
     },
     async getProfileName(uid) {
-      return uid === 'student-uid' ? { displayName: 'Kai' } : null
+      return uid === 'student-uid' ? { displayName: 'Kai', lastName: 'Lee' } : null
     },
     async createVerificationChallenge(uid, challenge, timestamp) {
       const request = requests.get(uid)
@@ -88,7 +88,7 @@ function fixture() {
       requests.set(uid, {
         uid,
         email: input.email,
-        displayName: input.displayName,
+        displayName: 'Kai Lee',
         code: challenge.code,
         photo: input.photo,
         status: 'pending',
@@ -237,7 +237,7 @@ test('only an admin-provisioned reviewer can inspect requests and decisions dele
   assert.deepEqual(await f.service.pending(REVIEWER_TOKEN), [{
     uid: 'student-uid',
     email: 'student@student.allenisd.org',
-    displayName: 'Kai',
+    displayName: 'Kai Lee',
     code: '482915',
     submittedAt: start,
   }])
