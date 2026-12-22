@@ -112,7 +112,13 @@ Firebase Admin SDK.
   creation/expiry timestamps; the code expires after 10 minutes and is consumed
   by one submission.
 - `identityVerificationRequests/{uid}`: server-only pending request and the
-  original JPEG data URL (maximum 650 KiB). While pending, the document expires
+  original JPEG (maximum 2 MiB, 2,097,152 bytes). Data URLs up to 900,000
+  characters stay inline. Larger ones are split across three private documents
+  under `identityVerificationRequests/{uid}/identityVerificationRequests/{0,1,2}`.
+  Each part uses the same collection group and expiresAt for independent TTL;
+  deleting a parent alone does not delete its children. Use the transactional
+  cleanup paths, including for future account erasure. Check TTL on staging.
+  The API allows 3 MiB of JSON to account for base64. While pending, the request expires
   after seven days. The decision transaction removes the photo, code, contact
   fields and expiry timestamp; only the decision and reviewer audit fields
   remain.

@@ -83,7 +83,7 @@ test('verification API limits oversized captures and returns only the account st
   const headers = { authorization: 'Bearer valid-synthetic-token' }
   const oversized = await request(handler, {
     headers,
-    body: { photo: 'x'.repeat(951 * 1024), challengeId: 'large' },
+    body: { photo: 'x'.repeat(3 * 1024 * 1024), challengeId: 'large' },
   })
   assert.equal(oversized.statusCode, 413)
   assert.equal(calls.length, 0)
@@ -92,7 +92,7 @@ test('verification API limits oversized captures and returns only the account st
   assert.deepEqual(status.body, { verification: { status: 'pending', submittedAt: 1234 } })
   const submitted = await request(handler, {
     headers,
-    body: { challengeId: 'one-time', photo: 'data:image/jpeg;base64,/9j/2Q==' },
+    body: { challengeId: 'one-time', photo: 'data:image/jpeg;base64,' + Buffer.alloc(2097152).toString('base64') },
   })
   assert.deepEqual(submitted.body, { status: 'pending', submittedAt: 1234 })
   assert.equal(calls.length, 1)
