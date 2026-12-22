@@ -233,13 +233,20 @@ consent, data retention and the launch checklist are approved.
 2. The same non-student Firebase moderator signs in with the existing
    verificationReviewer claim in both token and current account. The queue
    exposes opaque IDs, not records. Check requests are bound to a request ID.
-3. A future server-only lookup(email) must return a current authoritative
-   record matching the compareEnrollment contract. Throw on outages, not
-   "no match". Never substitute student input, uploaded IDs, a photo decision
-   or manual Firebase flags. No connector, credentials or role changes ship here.
+3. Only staff explicitly authorized for this purpose may use the manual
+   Skyward comparison. The default endpoint remains disabled. The trusted
+   server policy requires reviewerUids (existing staff UIDs), validUntil
+   and graduationDates (school-approved year to UTC cutoff milliseconds).
+   No student-supplied records, screenshots, IDs, credentials or uploads.
+   Opening one request returns only the comparison fields and a five-minute
+   reviewer-bound ticket. Check both names, student email, birth date,
+   campus, active status and graduation year against the live authorized
+   record. Select Unable to confirm if any item is missing or uncertain.
+   No automated lookup occurs. Legacy pending requests without a binding
+   must expire and be resubmitted.
 4. The transaction rechecks the request and profile, preserves holds and records
    reviewedBy from the moderator session. Evidence expires at the earliest of
-   90 days, source validity or graduation. Unconfirmed checks allow retry after
+   90 days, policy validity or graduation. Unconfirmed checks allow retry after
    a day. A positive result does not publish a profile or enable interaction.
 5. Before activation, test real permission revocation, school withdrawal,
    changes to account email, deletion and expiry in isolated staging. Establish

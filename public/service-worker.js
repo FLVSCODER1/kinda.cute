@@ -14,12 +14,13 @@ const SHELL = [
   '/safety.mjs',
   ...PREVIEW_ASSETS,
 ]
+const activeCache = CACHE + '-school-review-1'
 const NAVIGATION_PAGES = new Set(['/', '/index.html', '/samples.html'])
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
-      .open(CACHE)
+      .open(activeCache)
       .then((cache) => cache.addAll(SHELL))
       .then(() => self.skipWaiting()),
   )
@@ -32,7 +33,7 @@ self.addEventListener('activate', (event) => {
       .then((keys) =>
         Promise.all(
           keys
-            .filter((key) => key.startsWith('kinda-app-shell-') && key !== CACHE)
+            .filter((key) => key.startsWith('kinda-app-shell-') && key !== activeCache)
             .map((key) => caches.delete(key)),
         ),
       )
@@ -67,7 +68,7 @@ self.addEventListener('fetch', (event) => {
       return fetch(request).then((response) => {
         if (response.ok && response.type === 'basic') {
           const copy = response.clone()
-          caches.open(CACHE).then((cache) => cache.put(request, copy))
+          caches.open(activeCache).then((cache) => cache.put(request, copy))
         }
         return response
       })
