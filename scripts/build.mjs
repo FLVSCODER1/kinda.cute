@@ -21,27 +21,17 @@ async function buildSamples(destination) {
   )
 }
 
-const demoFiles = [
-  'public/index.html',
-  'public/app.css',
-  'public/app.mjs',
-  'public/customize.mjs',
-  'public/deck.mjs',
+const demoFiles = ['public/deck.mjs', 'public/samples.html']
+const appFiles = [
+  'public/account-cards.mjs',
   'public/art.mjs',
+  'public/pack.mjs',
   'public/editor.mjs',
   'public/editor.css',
-  'public/interests.mjs',
-  'public/photo.mjs',
-  'public/pack.mjs',
-  'public/preferences.mjs',
-  'public/safety.mjs',
-  'public/samples.html',
-]
-const appFiles = [
+  'public/customize.mjs',
   'public/closed.html',
   'public/closed.css',
   'public/closed.mjs',
-  'public/pack.mjs',
   'public/interests.mjs',
   'public/photo.mjs',
   'public/safety.mjs',
@@ -58,7 +48,7 @@ const pwaFiles = [
 export async function build(destination, environment) {
   const preview = environment === 'preview'
   const files = preview
-    ? [...demoFiles, ...pwaFiles, 'preview/index.html', 'preview/lab.mjs', 'src/enrollment.mjs']
+    ? [...appFiles, ...demoFiles, ...pwaFiles, 'preview/index.html', 'preview/lab.mjs', 'src/enrollment.mjs']
     : [...appFiles, ...pwaFiles]
   await rm(destination, { recursive: true, force: true })
   await mkdir(destination, { recursive: true })
@@ -72,22 +62,30 @@ export async function build(destination, environment) {
       })[file] || file.split('/').at(-1)
     await copyFile(resolve(root, file), resolve(destination, name))
   }
-  if (preview) await buildSamples(destination)
+  // Shadow roots isolate original card styles from account setup and review.
+  const css = await readFile(resolve(root, 'public/app.css'), 'utf8')
+  await writeFile(resolve(destination, 'cards.css'), css.replaceAll(':root', ':host') + `
+    [hidden] { display: none !important; }
+    .card img { max-width: 86%; max-height: 68%; object-fit: cover; }
+    article.profile { max-width: 440px; width: 100%; overflow-wrap: anywhere; padding: 20px; }
+    article.profile > img, article.profile > svg { max-width: 100%; max-height: 45vh; object-fit: contain; }
+    .cards > .actions { width: 100%; }
+    .mywords { overflow-wrap: anywhere; }
+    .btn:disabled { cursor: default; }
+  `)
+  if (preview) {
+    await buildSamples(destination)
+    const client = resolve(destination, 'app.mjs')
+    const source = await readFile(client, 'utf8')
+    await writeFile(client, source.replace('const previewDeck = null', `
+      import { profiles } from './deck.mjs'
+      import { sampleCards } from './samples.mjs'
+      const previewDeck = profiles.map(([displayName, a, b, bio, color, shape]) => ({
+        displayName, interests: [a, b], bio, color, shape, sample: sampleCards.get(displayName),
+      }))`))
+  }
   const worker = await readFile(resolve(destination, 'service-worker.js'), 'utf8')
-  const previewAssets = preview
-    ? [
-        '/editor.css',
-        '/customize.mjs',
-        '/deck.mjs',
-        '/art.mjs',
-        '/editor.mjs',
-        '/interests.mjs',
-        '/preferences.mjs',
-        '/safety.mjs',
-        '/samples.html',
-        '/samples.mjs',
-      ]
-    : []
+  const previewAssets = preview ? ['/deck.mjs', '/samples.html', '/samples.mjs'] : []
   await writeFile(
     resolve(destination, 'service-worker.js'),
     worker.replace('const PREVIEW_ASSETS = []', 'const PREVIEW_ASSETS = ' + JSON.stringify(previewAssets)),

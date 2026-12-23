@@ -1,3 +1,4 @@
+import { prompts as cardPrompts } from '../public/customize.mjs'
 import { hasContact } from '../public/safety.mjs'
 import { clean, key } from '../public/interests.mjs'
 import { ageAt } from '../src/eligibility.mjs'
@@ -19,7 +20,7 @@ export function validateProfile(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     return { valid: false, error: 'Profile must be an object.' }
   }
-  const allowed = new Set(['displayName', 'lastName', 'bio', 'interests', 'photo', 'discoverable', 'prompts'])
+  const allowed = new Set(['displayName', 'lastName', 'bio', 'interests', 'photo', 'discoverable', 'prompts', 'card'])
   if (Object.keys(value).some(key => !allowed.has(key))) {
     return { valid: false, error: 'Profile contains unsupported fields.' }
   }
@@ -54,6 +55,25 @@ export function validateProfile(value) {
   if (!validProfilePhoto(photo)) {
     return { valid: false, error: 'Add one valid profile photo before saving.' }
   }
+  if (value.card !== undefined) {
+    const card = value.card
+    const options = [[0, 1, 2, 3, 4], ['Dots', 'Gradient', 'Stripes', 'Plain'],
+      ['Thin', 'Double', 'Bold', 'None'], ['Rounded', 'Serif', 'Mono'], ['Classic', 'Story', 'Compact']]
+    if (!card || typeof card !== 'object' || Array.isArray(card) ||
+        Object.keys(card).some(k => !['style', 'answers', 'questions', 'gallery'].includes(k)) ||
+        !Array.isArray(card.style) || card.style.length !== 5 || !options.every((list, i) => list.includes(card.style[i])) ||
+        !Array.isArray(card.answers) || !card.answers.length || card.answers.length > 5 ||
+        !Array.isArray(card.questions) || card.questions.length !== card.answers.length ||
+        new Set(card.questions).size !== card.questions.length || card.questions.some(q => !cardPrompts.includes(q)) ||
+        card.answers.some(a => typeof a !== 'string' || a.length > 150 || /[<>]/u.test(a) || hasContact(a))) {
+      return { valid: false, error: 'Check your card settings and answers. Remove links or contact details.' }
+    }
+    if (!Array.isArray(card.gallery) || card.gallery.length > 5 || !card.gallery.every(validProfilePhoto) ||
+        new Set([photo, ...card.gallery]).size !== card.gallery.length + 1 ||
+        card.gallery.reduce((size, item) => size + item.length, photo.length) > MAX_PROFILE_PHOTO_LENGTH) {
+      return { valid: false, error: 'Use distinct photos. Replace a large cover or remove a photo to fit.' }
+    }
+  }
   const uniqueInterests = [...new Map(interests.map(item => [key(item), item.trim()])).values()]
   return {
     valid: true,
@@ -63,6 +83,7 @@ export function validateProfile(value) {
       lastName: lastName.trim(),
       bio: bio.trim(),
       prompts: prompts.map(answer => answer.trim()),
+      ...(value.card ? { card: value.card } : {}),
       interests: uniqueInterests,
       photo,
       discoverable,
@@ -179,12 +200,10 @@ export function createAccountService({ auth, store, clock = Date.now }) {
       if (!existing?.birthDate) {
         throw new AccountError(409, 'Complete initial setup before editing your profile.')
       }
-      const result = validateProfile(input)
-      // Older cached editors may omit the new private prompt fields.
-      if (result.valid && input.prompts === undefined && Array.isArray(existing.prompts)) {
-        result.value.prompts = existing.prompts
-      }
+      const result = validateProfile(existing.card && input && typeof input === 'object' &&
+        !Array.isArray(input) && input.card === undefined ? { ...input, card: existing.card } : input)
       if (!result.valid) throw new AccountError(400, result.error)
+      if (input.prompts === undefined && Array.isArray(existing.prompts)) result.value.prompts = existing.prompts
       const { displayName, bio, interests } = result.value
       if (hasContact(displayName) || hasContact(bio) || interests.some(hasContact)) {
         throw new AccountError(400, 'Remove contact details and links from your profile.')

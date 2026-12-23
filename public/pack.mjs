@@ -169,7 +169,13 @@ export function flip(front, back, index) {
     height: rect.height + 'px',
     pointerEvents: 'none',
   })
-  document.body.append(shell)
+  const root = front.getRootNode()
+  if (root instanceof ShadowRoot) {
+    shell.style.position = 'fixed'
+    shell.style.left = rect.left + 'px'
+    shell.style.top = rect.top + 'px'
+    root.append(shell)
+  } else document.body.append(shell)
   front.style.opacity = '0'
   play(
     shell,

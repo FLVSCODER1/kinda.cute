@@ -1,4 +1,4 @@
-const CACHE = 'kinda-app-shell-v11'
+const CACHE = 'kinda-app-shell-v12'
 const PREVIEW_ASSETS = []
 const SHELL = [
   '/',
@@ -11,11 +11,17 @@ const SHELL = [
   '/app-icon-512.png',
   '/interests.mjs',
   '/photo.mjs',
+  '/cards.css',
+  '/editor.css',
   '/pack.mjs',
+  '/art.mjs',
+  '/editor.mjs',
+  '/customize.mjs',
+  '/account-cards.mjs',
   '/safety.mjs',
   ...PREVIEW_ASSETS,
 ]
-const activeCache = CACHE + '-school-review-1'
+const activeCache = CACHE + '-discovery-1'
 const NAVIGATION_PAGES = new Set(['/', '/index.html', '/samples.html'])
 
 self.addEventListener('install', (event) => {

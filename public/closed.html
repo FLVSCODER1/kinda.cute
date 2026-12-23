@@ -81,11 +81,6 @@
               </div>
               <div id="interest-options" class="interest-chips"></div>
             </div>
-            <details id="prompt-editor">
-              <summary>My pack prompts</summary>
-              <p class="field-status">Optional · 120 characters each. Leave out contact details.</p>
-              <div id="prompt-fields"></div>
-            </details>
             <label class="discoverable-choice">
               <input id="profile-discoverable" name="discoverable" type="checkbox" />
               Allow my profile to be considered for Daily Seven after eligibility review.
@@ -105,21 +100,79 @@
       </section>
       <section id="daily-seven-panel" class="welcome" aria-labelledby="daily-seven-title" hidden>
         <nav class="home-nav" aria-label="Account">
-          <button type="button" data-view="pack" aria-pressed="true">Daily Seven</button>
+          <button type="button" data-view="pack" aria-pressed="true">Discover</button>
           <button type="button" data-view="me" aria-pressed="false">Me</button>
           <button type="button" data-view="review" aria-pressed="false">Review</button>
         </nav>
         <h1 id="daily-seven-title">Daily Seven</h1>
         <div id="pack-view">
           <p id="daily-seven-status" class="field-status" role="status"></p>
-          <template id="foil"><div class="deck">
+          <div id="discovery"></div>
+        </div>
+        <div id="me-view" hidden>
+          <div id="editor-host"></div>
+        </div>
+        <div id="review-view" hidden>
+          <h2>Age &amp; enrollment</h2>
+          <p id="enrollment-status" class="field-status" role="status"></p>
+          <button hidden id="request-enrollment" class="mode-switch" type="button">Request school check</button>
+          <h2>Photo identity</h2>
+        <div class="verification-entry">
+          <p id="verification-status" class="field-status" role="status" aria-live="polite"></p>
+          <button id="refresh-review" class="mode-switch" type="button">Refresh status</button>
+          <button hidden id="start-verification" class="mode-switch" type="button">Request manual identity review</button>
+        </div>
+        <section id="verification-capture" class="verification-capture" aria-labelledby="verification-title" hidden>
+          <h2 id="verification-title">Take a new photo</h2>
+          <p class="field-status">Write this one-time code on paper and include it beside you in a new photo. An authorized reviewer will compare it with the school source.</p>
+          <p class="verification-code" id="verification-code"></p>
+          <label for="verification-photo">New JPEG photo (up to 2 MB)</label>
+          <input id="verification-photo" type="file" accept="image/jpeg" capture="user" aria-describedby="verification-photo-details verification-capture-status" />
+          <p id="verification-photo-details" class="field-status" role="status"></p>
+          <p class="field-status">The original file is kept private for review and may contain location or device metadata. It is deleted after a decision. Do not include an ID or other documents.</p>
+          <label class="discoverable-choice">
+            <input id="verification-consent" type="checkbox" />
+            I agree to submit this photo for manual identity review.
+          </label>
+          <p id="verification-capture-status" class="field-status" role="status" aria-live="polite"></p>
+          <div class="daily-seven-actions">
+            <button id="submit-verification" class="closed" type="button">Submit for review</button>
+            <button id="cancel-verification" class="mode-switch" type="button">Cancel</button>
+          </div>
+        </section>
+        </div>
+        <div class="daily-seven-actions">
+          <button id="daily-sign-out" class="mode-switch" type="button">Sign out</button>
+        </div>
+      </section>
+      <section id="review-panel" class="welcome review-panel" aria-labelledby="review-title" hidden>
+        <p class="eyebrow">Authorized reviewers only</p>
+        <h1 id="review-title">Identity<br /><span>review queue.</span></h1>
+        <p class="description">Compare the submitted photo and one-time code against the authorized school source. Do not download or retain copies.</p>
+        <h2>School checks</h2>
+        <button id="refresh-school" class="mode-switch" type="button">Refresh school queue</button>
+        <div id="school-queue" role="status"></div>
+        <h2>Photo checks</h2>
+        <p id="review-status" class="field-status" role="status" aria-live="polite"></p>
+        <div id="review-requests" class="review-requests"></div>
+        <button id="review-sign-out" class="mode-switch" type="button">Sign out</button>
+      </section>
+    </main>
+    <footer>
+      <span>kinda. · Allen High pilot</span>
+      <span>Safety comes before launch.</span>
+    </footer>
+    <p id="notice" role="status" aria-live="polite"></p>
+    <template id="wrapper">
+      <div class="scene">
+        <div class="deck">
           <div class="behind purple"><span>♥</span></div>
           <div class="behind yellow"><span>♥</span></div>
-          <button class="packet" type="button" aria-label="Open my private practice pack">
+          <button class="packet" data-action="open" aria-label="Tear open the Daily Seven">
             <span class="seal" aria-hidden="true"><span class="tear">◂ ┄ ┄ ┄ ┄ ┄ ┄ ┄ ┄ ┄ ┄ ┄ ▸</span></span>
             <span class="rip" aria-hidden="true"></span>
             <span class="sleeve">
-            <span class="pack-brand">
+            <span class="brand">
               <svg
                 viewBox="0 0 448 126"
                 aria-hidden="true"
@@ -178,75 +231,29 @@
                 </g>
               </svg>
             </span>
-            <span class="series">SERIES 01 <b>✦</b> <span class="count">7 CARDS</span></span>
+            <span class="series">SERIES 01 <b>✦</b> <span class="count"></span></span>
             </span>
           </button>
-        </div></template>
-          <div id="pack-stage"></div>
-          <p id="pack-hint" class="field-status">Swipe across the seal or tap to open.</p>
-          <div id="pack-results" hidden>
-            <p id="card-count" role="status"></p>
-            <div id="pack-grid"></div>
-            <button id="pack-edit" type="button" class="closed">Edit my cards</button>
-            <button id="repack" type="button" class="mode-switch">Open again</button>
-          </div>
         </div>
-        <div id="me-view" hidden>
-          <div id="daily-seven-cards" class="daily-seven-cards"></div>
-          <p id="daily-seven-summary" class="field-status"></p>
-          <button id="edit-profile" class="mode-switch" type="button">Edit profile</button>
-        </div>
-        <div id="review-view" hidden>
-          <h2>Age &amp; enrollment</h2>
-          <p id="enrollment-status" class="field-status" role="status"></p>
-          <button hidden id="request-enrollment" class="mode-switch" type="button">Request school check</button>
-          <h2>Photo identity</h2>
-        <div class="verification-entry">
-          <p id="verification-status" class="field-status" role="status" aria-live="polite"></p>
-          <button id="refresh-review" class="mode-switch" type="button">Refresh status</button>
-          <button hidden id="start-verification" class="mode-switch" type="button">Request manual identity review</button>
-        </div>
-        <section id="verification-capture" class="verification-capture" aria-labelledby="verification-title" hidden>
-          <h2 id="verification-title">Take a new photo</h2>
-          <p class="field-status">Write this one-time code on paper and include it beside you in a new photo. An authorized reviewer will compare it with the school source.</p>
-          <p class="verification-code" id="verification-code"></p>
-          <label for="verification-photo">New JPEG photo (up to 2 MB)</label>
-          <input id="verification-photo" type="file" accept="image/jpeg" capture="user" aria-describedby="verification-photo-details verification-capture-status" />
-          <p id="verification-photo-details" class="field-status" role="status"></p>
-          <p class="field-status">The original file is kept private for review and may contain location or device metadata. It is deleted after a decision. Do not include an ID or other documents.</p>
-          <label class="discoverable-choice">
-            <input id="verification-consent" type="checkbox" />
-            I agree to submit this photo for manual identity review.
-          </label>
-          <p id="verification-capture-status" class="field-status" role="status" aria-live="polite"></p>
-          <div class="daily-seven-actions">
-            <button id="submit-verification" class="closed" type="button">Submit for review</button>
-            <button id="cancel-verification" class="mode-switch" type="button">Cancel</button>
-          </div>
-        </section>
-        </div>
-        <div class="daily-seven-actions">
-          <button id="daily-sign-out" class="mode-switch" type="button">Sign out</button>
-        </div>
-      </section>
-      <section id="review-panel" class="welcome review-panel" aria-labelledby="review-title" hidden>
-        <p class="eyebrow">Authorized reviewers only</p>
-        <h1 id="review-title">Identity<br /><span>review queue.</span></h1>
-        <p class="description">Compare the submitted photo and one-time code against the authorized school source. Do not download or retain copies.</p>
-        <h2>School checks</h2>
-        <button id="refresh-school" class="mode-switch" type="button">Refresh school queue</button>
-        <div id="school-queue" role="status"></div>
-        <h2>Photo checks</h2>
-        <p id="review-status" class="field-status" role="status" aria-live="polite"></p>
-        <div id="review-requests" class="review-requests"></div>
-        <button id="review-sign-out" class="mode-switch" type="button">Sign out</button>
-      </section>
-    </main>
-    <footer>
-      <span>kinda. · Allen High pilot</span>
-      <span>Safety comes before launch.</span>
-    </footer>
-    <p id="notice" role="status" aria-live="polite"></p>
+        <svg
+          class="doodle"
+          aria-hidden="true"
+          viewBox="0 0 500 480"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="4"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path d="M71 83 48 63m40 5-6-29M54 103l-29-6M425 347l14 3m-19 12 21 17" />
+          <path d="M405 79c-31-33 5-58 9-27 21-27 42 6-9 27Z" transform="rotate(12 411 60)" />
+          <path
+            fill="var(--cream)"
+            d="M58 337q2 27 21 30-19 4-22 31-4-27-22-31 19-4 23-30ZM453 130q2 17 15 20-14 4-15 20-2-16-15-20 13-3 15-20Z"
+          />
+        </svg>
+      </div>
+    </template>
     <script type="module" src="/app.mjs"></script>
   </body>
 </html>

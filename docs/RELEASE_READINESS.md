@@ -4,13 +4,19 @@ Status: **not approved for public launch**
 
 Production serves an installable app with email/password account creation,
 verified sign-in, short first-time profile setup, profile editing, and a
-private Daily Seven practice pack. Tap or swipe the foil to deal a profile
-card and six private prompt cards. Answers are editable in Me, saved with
-the private profile and never included in discovery projections. Me shows only the signed-in owner's card.
+Daily Seven discovery surface. Me edits only the signed-in owner's private card.
+Card styles, prompts and additional JPEGs are stored under profile.card;
+the cover and gallery share the existing 700 KiB encoded size budget.
+Photo review and eligibility remain independent of these edits.
 Review reloads on entry, manual refresh and return to the tab outside capture.
 The authenticated Daily Seven endpoint returns pilot_closed without reading
 any peer profiles. Keep this guard until all launch gates below are satisfied.
 The fictional deck and enrollment lab remain protected-preview-only.
+Use a synthetic account there: sign in, open Discover, reveal individual cards,
+switch between Grid and Swipe, and open a profile. In Me, edit a prompt
+and style, save, sign out and back in, and confirm the edits persisted.
+Confirm Review is unchanged. In production, expect an unavailable pack
+with no fictional or peer profiles while the pilot is closed.
 
 ## Implemented and tested
 
@@ -66,8 +72,8 @@ gate or successful account creation alone is not launch approval.
 
 ### Returning-student regression check
 
-Use a synthetic verified session and delay GET /api/profile. Confirm the setup
-panel stays hidden until a successful response with no completed profile.
-A saved profile must go directly to the sealed pack. Check both swipe directions,
-tap, keyboard, reduced motion, card reveal, edit/save, replay and sign-out.
-Only the pack animations are shared with the demo; no sample profiles ship.
+Delay GET /api/profile and verify setup stays hidden until the response.
+A completed profile opens Discover directly. Check tap, swipe, keyboard,
+reduced motion, card reveal, edit/save and sign-out on the protected preview.
+Existing practice answers remain private and editable under Me.
+No sample profiles ship in production.

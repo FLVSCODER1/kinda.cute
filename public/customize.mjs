@@ -1,6 +1,6 @@
 import { cardText, guardField, hasContact } from './safety.mjs'
 
-const prompts = [
+export const prompts = [
   'We’d get along if…',
   'I could talk for hours about…',
   'My most controversial food opinion…',
@@ -48,7 +48,7 @@ export function review(p) {
     return 'Photos awaiting review.'
   return 'Demo photos approved. No real verification performed.'
 }
-export function customize(view, p, repaint) {
+export function customize(view, p, repaint, account = false) {
   const find = (s) => view.querySelector(s)
   const card = find('.mycard'),
     fields = find('.edit-fields')
@@ -163,6 +163,23 @@ export function customize(view, p, repaint) {
     add.disabled = p.answers.length >= 5
   }
   drawRows()
+  let accountRender
+  if (account) {
+    accountRender = () => {
+      p.style[0] = p.color
+      preset.value = Object.keys(presets).find(n => presets[n].every((v, i) => p.style[i] === v)) || 'Custom'
+      menus.forEach((el, i) => (el.value = p.style[i + 1]))
+      card.className = 'mycard ' + p.style.slice(1).map(v => 'style-' + v).join(' ')
+      preview.replaceChildren()
+      p.answers.forEach((answer, i) => {
+        if (!cardText(answer)) return
+        const line = document.createElement('div')
+        line.textContent = p.questions[i] + ' ' + answer
+        preview.append(line)
+      })
+    }
+    return accountRender
+  }
   const goals = section('Looking for · choose up to two')
   const controls = intentions.map((goal) =>
     check(goals, goal, p.goals.includes(goal), (on) => {
@@ -210,6 +227,7 @@ export function customize(view, p, repaint) {
     render()
   })
   function render() {
+    if (account) return accountRender()
     p.style[0] = p.color
     preset.value = Object.keys(presets).find((n) => presets[n].every((v, i) => p.style[i] === v)) || 'Custom'
     menus.forEach((el, i) => (el.value = p.style[i + 1]))

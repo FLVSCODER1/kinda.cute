@@ -1,4 +1,5 @@
-import { bindWrapper, tear, deal, flip } from './pack.mjs'
+import { discoverCards, editCard } from './account-cards.mjs'
+const previewDeck = null
 import { clean, key, suggestions } from './interests.mjs'
 import { localPhoto, verificationPhotoInfo } from './photo.mjs'
 
@@ -69,10 +70,10 @@ const profileBack = document.querySelector('#profile-back')
 const profileNext = document.querySelector('#profile-next')
 const profileSubmit = document.querySelector('#profile-submit')
 const dailySevenPanel = document.querySelector('#daily-seven-panel')
-const dailySevenSummary = document.querySelector('#daily-seven-summary')
+const discovery = document.querySelector('#discovery')
+const editorHost = document.querySelector('#editor-host')
+let disposeEditor
 const dailySevenStatus = document.querySelector('#daily-seven-status')
-const dailySevenCards = document.querySelector('#daily-seven-cards')
-const editProfile = document.querySelector('#edit-profile')
 const dailySignOut = document.querySelector('#daily-sign-out')
 const verificationStatus = document.querySelector('#verification-status')
 const startVerification = document.querySelector('#start-verification')
@@ -126,25 +127,6 @@ function setAuthMode(mode) {
   document.title = `kinda. · ${signingUp ? 'Create account' : 'Sign in'}`
 }
 
-const prompts = [
-  'My current obsession',
-  'A song I never skip',
-  'My ideal Saturday',
-  'Something I want to learn',
-  'My most underrated talent',
-  'Ask me about…',
-]
-const answers = prompts.map((prompt, index) => {
-  const field = document.createElement('input')
-  field.maxLength = 120
-  field.id = 'answer-' + index
-  const label = document.createElement('label')
-  label.htmlFor = field.id
-  label.textContent = prompt
-  document.querySelector('#prompt-fields').append(label, field)
-  return field
-})
-
 function clearSession(message = '') {
   resetVerificationPhoto()
   clearReviewImages()
@@ -156,10 +138,9 @@ function clearSession(message = '') {
   selectedPhoto = ''
   selectedInterests = []
   currentProfile = null
-  stage.replaceChildren()
-  grid.replaceChildren()
-  dailySevenCards.replaceChildren()
-  dailySevenSummary.textContent = ''
+  disposeEditor?.()
+  disposeEditor = null
+  discovery.shadowRoot?.replaceChildren()
   verificationStatus.textContent = ''
   reviewVersion++
   enrollmentVersion++
@@ -262,7 +243,6 @@ function showProfileStep(index) {
 
 function showProfileForm(mode, profile = null) {
   document.querySelector('#cancel-edit').hidden = mode !== 'edit'
-  document.querySelector('#prompt-editor').open = false
   profileMode = mode
   currentProfile = profile
   authPanel.hidden = true
@@ -270,7 +250,6 @@ function showProfileForm(mode, profile = null) {
   reviewPanel.hidden = true
   setupPanel.hidden = false
   profileForm.reset()
-  answers.forEach((field, index) => { field.value = profile?.prompts?.[index] ?? '' })
   profileForm.elements.displayName.value = profile?.displayName ?? ''
   profileForm.elements.lastName.value = profile?.lastName ?? ''
   bioInput.value = profile?.bio ?? ''
@@ -314,30 +293,19 @@ function showProfileForm(mode, profile = null) {
   document.title = `kinda. · ${mode === 'edit' ? 'Edit profile' : 'Set up profile'}`
 }
 
-function renderDailySeven(profiles) {
-  dailySevenCards.replaceChildren()
-  for (const profile of profiles) {
-    if (!profile || typeof profile.displayName !== 'string' ||
-        typeof profile.photo !== 'string' || !profile.photo.startsWith('data:image/jpeg;base64,')) continue
-    const card = document.createElement('article')
-    card.className = 'daily-seven-card'
-    const image = new Image()
-    image.alt = ''
-    image.src = profile.photo
-    const content = document.createElement('div')
-    const heading = document.createElement('h2')
-    heading.textContent = Number.isInteger(profile.age)
-      ? `${profile.displayName}, ${profile.age}`
-      : profile.displayName
-    const bio = document.createElement('p')
-    bio.textContent = profile.bio || ''
-    const interests = document.createElement('p')
-    interests.className = 'daily-seven-interests'
-    interests.textContent = Array.isArray(profile.interests) ? profile.interests.join(' · ') : ''
-    content.append(heading, bio, interests)
-    card.append(image, content)
-    dailySevenCards.append(card)
-  }
+async function saveCard(payload) {
+  const session = idToken
+  const response = await fetch('/api/profile', {
+    method: 'PUT',
+    headers: { Authorization: 'Bearer ' + session, 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  })
+  const data = await response.json().catch(() => ({}))
+  if (session !== idToken) return
+  if (response.status === 401) return clearSession('Your sign-in expired. Please sign in again.')
+  if (!response.ok || !data.profile) throw Error(data.error || 'Could not save changes.')
+  currentProfile = data.profile
+  storedPhoto = currentProfile.photo
 }
 
 function clearReviewImages() {
@@ -787,6 +755,8 @@ function refreshReview() {
 }
 
 function selectView(view) {
+  dailySevenPanel.dataset.view = view
+  document.querySelector('#daily-seven-title').hidden = view !== 'review'
   for (const button of views) {
     const selected = button.dataset.view === view
     button.setAttribute('aria-pressed', String(selected))
@@ -800,83 +770,6 @@ function selectView(view) {
 }
 
 for (const button of views) button.addEventListener('click', () => selectView(button.dataset.view))
-const stage = document.querySelector('#pack-stage')
-const grid = document.querySelector('#pack-grid')
-const results = document.querySelector('#pack-results')
-const count = document.querySelector('#card-count')
-const hint = document.querySelector('#pack-hint')
-const motion = () => !matchMedia('(prefers-reduced-motion: reduce)').matches && !!Element.prototype.animate
-
-function dealPreview(origin) {
-  grid.replaceChildren()
-  let revealed = 0
-  count.textContent = 'Tap to flip · 0 of 7 revealed'
-  for (const [index, prompt] of ['My profile', ...prompts].entries()) {
-    const card = document.createElement('button')
-    card.type = 'button'
-    card.className = 'practice-card'
-    card.textContent = '♥'
-    card.setAttribute('aria-label', 'Reveal card ' + (index + 1))
-    card.addEventListener('click', () => {
-      const back = card.cloneNode(true)
-      card.removeAttribute('aria-label')
-      card.classList.add('revealed')
-      card.replaceChildren()
-      const title = document.createElement('strong')
-      title.textContent = prompt
-      const answer = document.createElement('span')
-      if (index === 0) {
-        const photo = document.createElement('img')
-        photo.alt = ''
-        photo.src = currentProfile.photo
-        card.append(photo)
-        title.textContent = currentProfile.displayName
-        answer.textContent = currentProfile.bio || currentProfile.interests.join(' · ') || 'Add a bio'
-      } else {
-        answer.textContent = currentProfile.prompts?.[index - 1] || 'Add an answer in Me'
-      }
-      card.append(title, answer)
-      count.textContent = ++revealed + ' of 7 revealed · Private preview'
-      if (motion()) flip(card, back, 0)
-    }, { once: true })
-    grid.append(card)
-  }
-  results.hidden = false
-  if (motion()) deal([...grid.children], origin)
-  grid.firstElementChild.focus({ preventScroll: true })
-}
-
-function sealPack() {
-  grid.replaceChildren()
-  results.hidden = true
-  hint.hidden = false
-  stage.hidden = false
-  stage.replaceChildren(document.querySelector('#foil').content.cloneNode(true))
-  const packet = stage.querySelector('.packet')
-  async function open(direction = 1, progress = 0) {
-    if (packet.disabled || !currentProfile) return
-    packet.disabled = true
-    const origin = packet.getBoundingClientRect()
-    if (motion()) await tear(packet, direction, progress)
-    if (!packet.isConnected) return
-    stage.hidden = true
-    hint.hidden = true
-    dealPreview(origin)
-  }
-  bindWrapper(packet, open, motion)
-  stage.onclick = event => {
-    if (packet.contains(event.target)) void open()
-  }
-}
-document.querySelector('#repack').addEventListener('click', () => {
-  sealPack()
-  stage.querySelector('button').focus()
-})
-document.querySelector('#pack-edit').addEventListener('click', () => {
-  showProfileForm('edit', currentProfile)
-  document.querySelector('#prompt-editor').open = true
-  answers.find(field => !field.value.trim())?.focus()
-})
 document.querySelector('#refresh-review').addEventListener('click', refreshReview)
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) refreshReview()
@@ -894,14 +787,18 @@ async function showDailySeven(profile = currentProfile, view = 'pack') {
   authPanel.hidden = true
   reviewPanel.hidden = true
   dailySevenPanel.hidden = false
-  dailySevenSummary.textContent = 'Private preview · Age is self-reported. ' +
-    (profile.discoverable ? 'You opted in for future review.' : 'Discovery is off.')
+  disposeEditor?.()
+  disposeEditor = editCard(editorHost, profile, saveCard, () => selectView('pack'))
   dailySevenStatus.textContent = 'Checking pilot availability…'
-  sealPack()
-  renderDailySeven([profile])
+  discovery.shadowRoot?.replaceChildren()
   selectView(view)
 
   try {
+    if (previewDeck) {
+      dailySevenStatus.textContent = 'Preview · Fictional profiles only'
+      discoverCards(discovery, previewDeck, true)
+      return
+    }
     const response = await fetch('/api/daily-seven', {
       headers: { Authorization: `Bearer ${idToken}` },
       cache: 'no-store',
@@ -916,9 +813,10 @@ async function showDailySeven(profile = currentProfile, view = 'pack') {
       dailySevenStatus.textContent = body.error || 'Daily Seven is temporarily unavailable.'
       return
     }
+    discoverCards(discovery, body.availability !== 'pilot_closed' && Array.isArray(body.profiles) ? body.profiles : [])
     dailySevenStatus.textContent = body.availability === 'pilot_closed'
-      ? 'Private practice pack · Your profile + six prompts. Discovery is closed.'
-      : 'Discovery is unavailable.'
+      ? 'Discovery isn’t open yet. Photo approval won’t unlock it. Check your status under Review.'
+      : ''
   } catch {
     if (session === idToken) dailySevenStatus.textContent = 'Could not reach Daily Seven right now.'
   }
@@ -1108,7 +1006,6 @@ profileForm?.addEventListener('submit', async event => {
     displayName: String(form.get('displayName') ?? ''),
     bio: String(form.get('bio') ?? ''),
     interests: selectedInterests,
-    prompts: answers.map(field => field.value),
     photo,
     discoverable: discoverableInput.checked,
   }
@@ -1144,9 +1041,6 @@ profileForm?.addEventListener('submit', async event => {
   }
 })
 
-editProfile?.addEventListener('click', () => {
-  if (idToken) showProfileForm('edit', currentProfile)
-})
 
 startVerification?.addEventListener('click', beginVerification)
 submitVerification?.addEventListener('click', submitVerificationRequest)

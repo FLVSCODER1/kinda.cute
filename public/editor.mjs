@@ -104,7 +104,7 @@ export function connections(tags, person, interests) {
   })
 }
 
-export function mountEditor(root, person) {
+export function mountEditor(root, person, account = false) {
   root.innerHTML = `
   <section class="editor">
     <div class="edit-title"><h1>My profile<em>.</em></h1>
@@ -148,6 +148,12 @@ export function mountEditor(root, person) {
   </section>`
   const view = root.querySelector('.editor')
   const find = (s) => view.querySelector(s)
+  if (account) {
+    find('.private-note').textContent = 'Private draft. Save changes to update your account.'
+    find('.manage').remove()
+    find('.online').hidden = true
+    find('#interest-help').textContent = 'Choose up to 12 interests.'
+  }
   const name = find('#first-name'),
     bio = find('#bio'),
     input = find('#interest'),
@@ -172,7 +178,7 @@ export function mountEditor(root, person) {
     words()
   }
 
-  const renderCard = customize(view, person, photos)
+  const renderCard = customize(view, person, photos, account)
   function photos() {
     renderCard()
     const list = person.photos
@@ -248,7 +254,7 @@ export function mountEditor(root, person) {
     const help = find('.photo-help')
     help.textContent = person.loading
       ? 'Preparing photos…'
-      : '2–6 samples · Solo cover · JPG, PNG or WebP up to 10 MB'
+      : account ? '1–6 photos · Choose a photo to make it your cover.' : '2–6 samples · Solo cover · JPG, PNG or WebP up to 10 MB'
     if (person.current) {
       help.replaceChildren(
         chip('Make this my cover', 'link-btn', () => {
@@ -278,7 +284,7 @@ export function mountEditor(root, person) {
           continue
         }
         try {
-          const photo = await localPhoto(file, batch.signal)
+          const photo = await localPhoto(file, batch.signal, account ? 115 * 1024 : undefined)
           if (batch.signal.aborted) break
           if (person.photos.includes(photo)) duplicates++
           else person.photos.push(photo)
