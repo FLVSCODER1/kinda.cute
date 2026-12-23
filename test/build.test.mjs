@@ -32,6 +32,7 @@ const appFiles = [
   'interests.mjs',
   'index.html',
   'manifest.webmanifest',
+  'pack.mjs',
   'photo.mjs',
   'safety.mjs',
   'service-worker.js',
@@ -72,6 +73,8 @@ test('public build includes account creation; synthetic demo stays in protected 
     assert.match(styles, /\.account-form textarea\s*\{[\s\S]*resize: vertical/)
     assert.match(landing, /id="daily-seven-panel"/)
     assert.match(landing, /id="edit-profile"/)
+    assert.match(landing, /id="foil"/)
+    assert.match(landing, /id="prompt-editor"/)
     assert.match(landing, /hidden id="start-verification"/)
     assert.match(styles, /\[hidden\] \{ display: none !important; \}/)
     for (const view of ['me', 'review', 'pack']) {
@@ -97,7 +100,7 @@ test('public build includes account creation; synthetic demo stays in protected 
       assert.equal(icon.readUInt32BE(20), size)
     }
     const worker = await readFile(join(out, 'service-worker.js'), 'utf8')
-    assert.match(worker, /kinda-app-shell-v10/)
+    assert.match(worker, /kinda-app-shell-v11/)
     assert.match(worker, /self\.skipWaiting\(\)/)
     assert.doesNotMatch(worker, /samples\.mjs|deck\.mjs/)
     assert.ok(worker.includes("url.pathname.startsWith('/api/')"))
