@@ -69,3 +69,11 @@ the deployed project.
 Keep real-student discovery and interaction unavailable until every item above
 has a named owner and recorded evidence. A passing simulation, working domain
 gate or successful account creation alone is not launch approval.
+
+### Returning-student regression check
+
+Delay GET /api/profile and verify setup stays hidden until the response.
+A completed profile opens Discover directly. Check tap, swipe, keyboard,
+reduced motion, card reveal, edit/save and sign-out on the protected preview.
+Existing practice answers remain private and editable under Me.
+No sample profiles ship in production.

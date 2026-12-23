@@ -53,6 +53,8 @@ test('public build includes account creation; synthetic demo stays in protected 
     assert.match(styles, /\.account-form\s*\{[\s\S]*margin-inline: auto/)
     assert.match(styles, /\.account-form textarea\s*\{[\s\S]*resize: vertical/)
     assert.match(landing, /id="daily-seven-panel"/)
+    assert.match(landing, /id="profile-loading"/)
+    assert.match(landing, /id="wrapper"/)
     assert.match(landing, /id="editor-host"/)
     assert.match(landing, /id="wrapper"/)
     assert.match(landing, /id="discovery"/)
@@ -82,7 +84,7 @@ test('public build includes account creation; synthetic demo stays in protected 
       assert.equal(icon.readUInt32BE(20), size)
     }
     const worker = await readFile(join(out, 'service-worker.js'), 'utf8')
-    assert.match(worker, /kinda-app-shell-v10/)
+    assert.match(worker, /kinda-app-shell-v12/)
     assert.match(worker, /self\.skipWaiting\(\)/)
     assert.doesNotMatch(worker, /samples\.mjs|deck\.mjs/)
     assert.ok(worker.includes("url.pathname.startsWith('/api/')"))

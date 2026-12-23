@@ -57,6 +57,25 @@ export function editCard(host, profile, save, discover) {
   consent.type = 'checkbox'
   consent.checked = profile.discoverable === true
   choice.prepend(consent)
+  const practice = element('details')
+  practice.append(element('summary', 'Private practice answers'))
+  const prompts = [
+    'My current obsession',
+    'A song I never skip',
+    'My ideal Saturday',
+    'Something I want to learn',
+    'My most underrated talent',
+    'Ask me about…',
+  ]
+  const answers = prompts.map((prompt, i) => {
+    const field = element('input')
+    field.maxLength = 120
+    field.value = profile.prompts?.[i] ?? ''
+    const row = element('label', prompt, 'basic')
+    row.append(field)
+    practice.append(row)
+    return field
+  })
   const message = element('p')
   message.setAttribute('role', 'status')
   const submit = button('Save changes', async () => {
@@ -72,6 +91,7 @@ export function editCard(host, profile, save, discover) {
       await save({
         displayName: person.name, lastName: surname.value, bio: person.bio,
         photo: person.photos[0], discoverable: consent.checked,
+        prompts: answers.map(field => field.value),
         interests: person.tags.map(tag => tag.label),
         card: { style: person.style, answers: person.answers, questions: person.questions,
           gallery: person.photos.slice(1) },
@@ -84,7 +104,7 @@ export function editCard(host, profile, save, discover) {
       find('aside').inert = false
     }
   }, 'btn primary')
-  find('.edit-fields').append(choice, submit, message)
+  find('.edit-fields').append(practice, choice, submit, message)
   return () => {
     clearProfile(person)
     app.replaceChildren()

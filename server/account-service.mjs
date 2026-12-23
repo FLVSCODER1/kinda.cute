@@ -1,4 +1,4 @@
-import { prompts } from '../public/customize.mjs'
+import { prompts as cardPrompts } from '../public/customize.mjs'
 import { hasContact } from '../public/safety.mjs'
 import { clean, key } from '../public/interests.mjs'
 import { ageAt } from '../src/eligibility.mjs'
@@ -20,13 +20,18 @@ export function validateProfile(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     return { valid: false, error: 'Profile must be an object.' }
   }
-  const allowed = new Set(['displayName', 'lastName', 'bio', 'interests', 'photo', 'discoverable', 'card'])
+  const allowed = new Set(['displayName', 'lastName', 'bio', 'interests', 'photo', 'discoverable', 'prompts', 'card'])
   if (Object.keys(value).some(key => !allowed.has(key))) {
     return { valid: false, error: 'Profile contains unsupported fields.' }
   }
 
   const { displayName, lastName, interests, photo } = value
   const discoverable = value.discoverable ?? false
+  const prompts = value.prompts === undefined ? [] : value.prompts
+  if (!Array.isArray(prompts) || prompts.length > 6 || prompts.some(answer =>
+    typeof answer !== 'string' || answer.length > 120 || /[<>]/u.test(answer) || hasContact(answer))) {
+    return { valid: false, error: 'Use up to six short answers without links or contact details.' }
+  }
   const bio = value.bio ?? ''
   if (typeof discoverable !== 'boolean') {
     return { valid: false, error: 'Choose whether your profile may be considered for discovery.' }
@@ -59,7 +64,7 @@ export function validateProfile(value) {
         !Array.isArray(card.style) || card.style.length !== 5 || !options.every((list, i) => list.includes(card.style[i])) ||
         !Array.isArray(card.answers) || !card.answers.length || card.answers.length > 5 ||
         !Array.isArray(card.questions) || card.questions.length !== card.answers.length ||
-        new Set(card.questions).size !== card.questions.length || card.questions.some(q => !prompts.includes(q)) ||
+        new Set(card.questions).size !== card.questions.length || card.questions.some(q => !cardPrompts.includes(q)) ||
         card.answers.some(a => typeof a !== 'string' || a.length > 150 || /[<>]/u.test(a) || hasContact(a))) {
       return { valid: false, error: 'Check your card settings and answers. Remove links or contact details.' }
     }
@@ -77,6 +82,7 @@ export function validateProfile(value) {
       firstName: displayName.trim(),
       lastName: lastName.trim(),
       bio: bio.trim(),
+      prompts: prompts.map(answer => answer.trim()),
       ...(value.card ? { card: value.card } : {}),
       interests: uniqueInterests,
       photo,
@@ -197,6 +203,7 @@ export function createAccountService({ auth, store, clock = Date.now }) {
       const result = validateProfile(existing.card && input && typeof input === 'object' &&
         !Array.isArray(input) && input.card === undefined ? { ...input, card: existing.card } : input)
       if (!result.valid) throw new AccountError(400, result.error)
+      if (input.prompts === undefined && Array.isArray(existing.prompts)) result.value.prompts = existing.prompts
       const { displayName, bio, interests } = result.value
       if (hasContact(displayName) || hasContact(bio) || interests.some(hasContact)) {
         throw new AccountError(400, 'Remove contact details and links from your profile.')

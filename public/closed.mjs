@@ -865,7 +865,8 @@ renderProfilePhoto('')
 renderInterests()
 
 async function loadProfile() {
-  profileStatus.textContent = 'Loading your profile...'
+  const loading = document.querySelector('#profile-loading')
+  loading.hidden = false
   try {
     const response = await fetch('/api/profile', {
       headers: { Authorization: `Bearer ${idToken}` },
@@ -876,17 +877,22 @@ async function loadProfile() {
       return
     }
     if (!response.ok) {
-      profileStatus.textContent = body.error || 'Could not load your profile.'
+      clearSession(body.error || 'Could not load your profile. Please sign in again.')
       return
     }
+    loading.hidden = true
     const profile = body.profile
     if (Number.isInteger(profile?.age)) {
       await showDailySeven(profile)
-    } else {
+    } else if (profile === null || profile?.displayName) {
       showProfileForm('setup', profile)
+    } else {
+      clearSession('Incomplete profile response. Please sign in again.')
     }
   } catch {
-    profileStatus.textContent = 'Could not reach the profile service.'
+    clearSession('Could not reach the profile service. Please sign in again.')
+  } finally {
+    loading.hidden = true
   }
 }
 
@@ -962,7 +968,6 @@ accountForm?.addEventListener('submit', async event => {
     if (accountRole === 'reviewer') {
       await loadReviewerQueue()
     } else {
-      setupPanel.hidden = false
       await loadProfile()
     }
   } catch {
