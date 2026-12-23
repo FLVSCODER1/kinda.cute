@@ -6,6 +6,40 @@ const day = 86_400_000
 const student = email => /^[^@\s]+@student\.allenisd\.org$/u.test(email)
 
 const checks = ['name', 'email', 'birthday', 'campus', 'active', 'graduation']
+const imageTypes = new Set(['image/jpeg', 'image/png', 'image/webp'])
+const maxEvidenceBytes = 1_500_000
+
+export function enrollmentPolicyFromEnvironment(env = process.env) {
+  try {
+    const reviewerUids = (env.SCHOOL_REVIEWER_UIDS || '').split(',').map(value => value.trim()).filter(Boolean)
+    const graduationDates = JSON.parse(env.SCHOOL_GRADUATION_DATES || '{}')
+    const validUntil = Number(env.SCHOOL_REVIEW_POLICY_VALID_UNTIL)
+    if (!reviewerUids.length || !Number.isSafeInteger(validUntil) ||
+        !graduationDates || typeof graduationDates !== 'object' || Array.isArray(graduationDates)) return null
+    return { reviewerUids, graduationDates, validUntil }
+  } catch { return null }
+}
+
+function parseScreenshot(value) {
+  if (!value || typeof value !== 'object' || !imageTypes.has(value.mime) ||
+      typeof value.data !== 'string' || !/^[A-Za-z0-9+/]+={0,2}$/u.test(value.data) ||
+      value.data.length > Math.ceil(maxEvidenceBytes * 4 / 3) + 8) return null
+  const bytes = Buffer.from(value.data, 'base64')
+  if (!bytes.length || bytes.length > maxEvidenceBytes || bytes.toString('base64') !== value.data) return null
+  const signatures = {
+    'image/jpeg': bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff,
+    'image/png': bytes.subarray(0, 8).equals(Buffer.from([137,80,78,71,13,10,26,10])),
+    'image/webp': bytes.toString('ascii', 0, 4) === 'RIFF' && bytes.toString('ascii', 8, 12) === 'WEBP',
+  }
+  return signatures[value.mime] ? { mime: value.mime, data: value.data } : null
+}
+
+function evidenceParts(ref) {
+  return [0, 1, 2].map(index => ref.collection('enrollmentReviewEvidence').doc(String(index)))
+}
+function removeEvidence(transaction, ref) {
+  for (const part of evidenceParts(ref)) transaction.delete(part)
+}
 const binding = (profile, email) => createHash('sha256')
   .update(JSON.stringify([profile.firstName, profile.lastName, profile.birthDate, email])).digest('hex')
 
@@ -36,30 +70,61 @@ export function enrollmentWorkflow({ auth, db, store, policy, clock = Date.now }
     if (staff && !policy.reviewerUids.includes(uid)) return null
     if (!staff && (!student(email) || isVerificationReviewer(actor))) return null
     if (!input && staff) {
-      const rows = await queue.where('expiresAt', '>', clock()).limit(20).get()
+      const now = clock()
+      const expired = await queue.where('expiresAt', '<=', now).limit(10).get()
+      for (const doc of expired.docs) {
+        await db.runTransaction(async tx => {
+          const current = (await tx.get(doc.ref)).data()
+          if (current?.status === 'pending' && current.expiresAt <= now) {
+            removeEvidence(tx, doc.ref)
+            tx.delete(doc.ref)
+          }
+        })
+      }
+      const rows = await queue.where('expiresAt', '>', now).limit(20).get()
       return { requests: rows.docs.map(doc => ({ uid: doc.id, requestId: doc.data().requestId })) }
     }
     if (!input) {
-      const review = (await queue.doc(uid).get()).data()
       const now = clock()
+      const reviewRef = queue.doc(uid)
+      const review = await db.runTransaction(async tx => {
+        const current = (await tx.get(reviewRef)).data()
+        if (current?.status === 'pending' && current.expiresAt <= now) {
+          removeEvidence(tx, reviewRef)
+          tx.delete(reviewRef)
+          return null
+        }
+        return current
+      })
       if (review?.expiresAt > now) return { status: 'pending' }
       const evidence = (await ref('verifiedEligibility', uid).get()).data()
       if (eligibility(evidence, now) === 'review') return { status: 'verified' }
+      const identity = (await ref('identityVerificationRequests', uid).get()).data()
+      if (identity?.status !== 'approved') return { status: 'identity_required' }
       if (review?.retryAfter > now) return { status: 'cooldown' }
       return { status: review?.status === 'unconfirmed' ? 'unconfirmed' : 'available' }
     }
     if (!staff) {
-      if (input.action !== 'request' || Object.keys(input).length !== 1) return null
+      if (input.action !== 'request' || Object.keys(input).sort().join(',') !== 'action,screenshot') return null
+      const screenshot = parseScreenshot(input.screenshot)
+      if (!screenshot) return null
       return db.runTransaction(async tx => {
         const now = clock()
-        const row = (await tx.get(queue.doc(uid))).data()
+        const requestRef = queue.doc(uid)
+        const row = (await tx.get(requestRef)).data()
         const identity = (await tx.get(ref('identityVerificationRequests', uid))).data()
         const profile = (await tx.get(ref('profiles', uid))).data()
         const evidence = (await tx.get(ref('verifiedEligibility', uid))).data()
         if (row?.expiresAt > now || row?.retryAfter > now ||
             eligibility(evidence, now) === 'review' || identity?.status !== 'approved' ||
             !profile?.firstName || !profile.lastName || !profile.birthDate) return null
-        tx.set(queue.doc(uid), { status: 'pending', requestId: randomUUID(), binding: binding(profile, email), expiresAt: now + 7 * day })
+        if (row?.status === 'pending' && row.expiresAt <= now) removeEvidence(tx, requestRef)
+        const requestId = randomUUID()
+        const width = Math.ceil(screenshot.data.length / 3)
+        for (const [index, part] of evidenceParts(requestRef).entries()) {
+          tx.set(part, { requestId, mime: screenshot.mime, segment: screenshot.data.slice(index * width, (index + 1) * width), expiresAt: new Date(now + 7 * day) })
+        }
+        tx.set(requestRef, { status: 'pending', requestId, binding: binding(profile, email), mime: screenshot.mime, evidenceStored: true, expiresAt: now + 7 * day })
         return { status: 'pending' }
       })
     }
@@ -83,11 +148,15 @@ export function enrollmentWorkflow({ auth, db, store, policy, clock = Date.now }
       const now = clock()
       if (!profile || row.binding !== binding(profile, account.email) || now >= policy.validUntil) return null
       if (input.action === 'inspect') {
+        const parts = await tx.getAll(...evidenceParts(queue.doc(subject)))
+        const segments = parts.map(snapshot => snapshot.data())
+        if (segments.length !== 3 || segments.some(part => part?.requestId !== requestId || typeof part.segment !== 'string')) return null
         const ticket = randomUUID()
         tx.update(queue.doc(subject), { ticket, openedBy: uid, openedAt: now })
         return {
           ticket, firstName: profile.firstName, lastName: profile.lastName,
-          email: account.email, birthDate: profile.birthDate,
+          email: account.email, birthDate: profile.birthDate, screenshotMime: row.mime,
+          screenshot: segments.map(part => part.segment).join(''),
           years: Object.keys(policy.graduationDates).filter(year => policy.graduationDates[year] > now),
         }
       }
@@ -96,8 +165,9 @@ export function enrollmentWorkflow({ auth, db, store, policy, clock = Date.now }
       const evidence = input.action === 'approve' ? manualEvidence(input, profile, now, policy) : null
       if (!evidence && input.action !== 'decline') return null
       const status = evidence ? 'verified' : 'unconfirmed'
+      removeEvidence(tx, queue.doc(subject))
       tx.set(queue.doc(subject), {
-        status, reviewedBy: uid, reviewedAt: now, method: 'manual-school-record',
+        status, reviewedBy: uid, reviewedAt: now, method: 'manual-skyward-screenshot', evidenceDeleted: true,
         ...(evidence ? {} : { retryAfter: now + day }),
       })
       if (evidence) tx.set(evidenceRef, evidence)
