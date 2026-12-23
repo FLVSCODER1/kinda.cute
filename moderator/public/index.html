@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>kinda. · Review</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.mjs"></script>
+</head>
+<body>
+  <header><strong>kinda<span>.</span></strong> Review <small id="mode"></small>
+    <button hidden id="exit">Sign out</button>
+  </header>
+  <main>
+    <form id="login" hidden>
+      <h1>Reviewer sign in</h1>
+      <label>Email<input type="email" autocomplete="username" required name="email"></label>
+      <label>Password<input type="password" autocomplete="current-password" required name="password"></label>
+      <button class="primary">Sign in</button>
+    </form>
+    <section id="queue" hidden>
+      <nav aria-label="Verification">
+        <button data-type="photo">Photo</button>
+        <button data-type="school">Age &amp; enrollment</button>
+        <button id="refresh">Refresh</button>
+      </nav>
+      <div id="work"></div>
+    </section>
+    <p role="status" id="status"></p>
+  </main>
+</body>
+</html>

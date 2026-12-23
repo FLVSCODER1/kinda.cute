@@ -1,10 +1,10 @@
-import { onRequest } from "firebase-functions/v2/https";
-import { initializeApp } from "firebase-admin/app";
-import { getAuth } from "firebase-admin/auth";
+const {onRequest} = require("firebase-functions/v2/https");
+const {initializeApp} = require("firebase-admin/app");
+const {getAuth} = require("firebase-admin/auth");
 
 initializeApp();
 
-export const makeReviewer = onRequest(async (req, res) => {
+exports.makeReviewer = onRequest(async (req, res) => {
   // A simple, secure authorization check
   const authHeader = req.headers.authorization;
   if (!authHeader || authHeader !== "Bearer MY_ADMIN_SECRET") {
@@ -12,7 +12,7 @@ export const makeReviewer = onRequest(async (req, res) => {
     return;
   }
 
-  const { email } = req.body;
+  const {email} = req.body;
   if (!email) {
     res.status(400).send("Missing email parameter");
     return;
@@ -20,9 +20,9 @@ export const makeReviewer = onRequest(async (req, res) => {
 
   try {
     const user = await getAuth().getUserByEmail(email);
-    await getAuth().setCustomUserClaims(user.uid, { verificationReviewer: true });
-    res.status(200).send({ message: `Successfully made ${email} a reviewer.` });
+    await getAuth().setCustomUserClaims(user.uid, {verificationReviewer: true});
+    res.status(200).send({message: `Successfully made ${email} a reviewer.`});
   } catch (error) {
-    res.status(500).send({ error: error.message });
+    res.status(500).send({error: error.message});
   }
 });

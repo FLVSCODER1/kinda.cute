@@ -67,9 +67,9 @@ test('public build includes account creation; synthetic demo stays in protected 
     }
     assert.match(landing, /id="verification-capture"/)
     assert.match(landing, /capture="user"/)
-    assert.match(landing, /id="review-panel"/)
+    assert.doesNotMatch(landing, /id="review-panel"/)
     assert.match(await readFile(join(out, 'app.mjs'), 'utf8'), /\/api\/daily-seven/)
-    assert.match(await readFile(join(out, 'app.mjs'), 'utf8'), /\/api\/verification-review/)
+    assert.doesNotMatch(await readFile(join(out, 'app.mjs'), 'utf8'), /\/api\/verification-review/)
     assert.doesNotMatch(landing, /\bMia\b|\bEli\b|\bJules\b|\bKai\b/)
     const manifest = JSON.parse(await readFile(join(out, 'manifest.webmanifest'), 'utf8'))
     assert.equal(manifest.display, 'standalone')
@@ -84,7 +84,7 @@ test('public build includes account creation; synthetic demo stays in protected 
       assert.equal(icon.readUInt32BE(20), size)
     }
     const worker = await readFile(join(out, 'service-worker.js'), 'utf8')
-    assert.match(worker, /kinda-app-shell-v12/)
+    assert.match(worker, /kinda-app-shell-v13/)
     assert.match(worker, /self\.skipWaiting\(\)/)
     assert.doesNotMatch(worker, /samples\.mjs|deck\.mjs/)
     assert.ok(worker.includes("url.pathname.startsWith('/api/')"))
