@@ -32,7 +32,7 @@ test('only reviewer logins return a token', async () => {
   assert.deepEqual((await login('reviewer')).data, { idToken: 'test' })
 })
 
-test('photo queue uses existing authorization and school gate stays closed', async () => {
+test('photo and school queues use the existing reviewer authorization', async () => {
   const response = await run('photo', null, (url, options) => {
     assert.equal(url, 'https://kindawantu.vercel.app/api/verification-review')
     assert.equal(options.headers.Authorization, 'Bearer test')
@@ -40,7 +40,13 @@ test('photo queue uses existing authorization and school gate stays closed', asy
     return Response.json({ requests: [] })
   })
   assert.deepEqual(response.data.requests, [])
-  assert.equal((await run('school', null, () => new Response(null, { status: 503 }))).code, 503)
+  const school = await run('school', null, (url, options) => {
+    assert.equal(url, 'https://kindawantu.vercel.app/api/enrollment')
+    assert.equal(options.headers.Authorization, 'Bearer test')
+    assert.equal(options.method, 'GET')
+    return Response.json({ requests: [] })
+  })
+  assert.deepEqual(school.data.requests, [])
 })
 
 test('branch builds never enable the production reviewer gateway', async () => {

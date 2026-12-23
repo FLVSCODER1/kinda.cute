@@ -111,8 +111,21 @@ function show(index, message = '') {
         const info = node('div')
         info.append(node('h2', result.firstName + ' ' + result.lastName), node('p', result.email),
           node('p', 'Birthdate: ' + new Date(result.birthDate).toISOString().slice(0, 10)),
-          node('p', 'Check against the authorized school source. Do not copy or upload records.'))
+          node('p', 'Compare the screenshot with the student account and the authorized Skyward record. Do not download, copy, or share it.'))
         target.ticket = result.ticket
+        if (result.screenshot && ['image/jpeg', 'image/png', 'image/webp'].includes(result.screenshotMime)) {
+          const bytes = Uint8Array.from(atob(result.screenshot), char => char.charCodeAt(0))
+          const image = new Image()
+          image.alt = 'Private Skyward screenshot submitted for age and enrollment review'
+          photo = URL.createObjectURL(new Blob([bytes], { type: result.screenshotMime }))
+          image.src = photo
+          image.className = 'evidence-image'
+          await image.decode()
+          if (id !== generation) return
+          columns.append(image)
+        } else {
+          info.append(node('p', 'No screenshot was attached to this case. Close it and request a new submission.'))
+        }
         columns.append(info)
       } else {
         const image = new Image()
@@ -141,8 +154,8 @@ function show(index, message = '') {
 function decision(fields, target, years, index) {
   const school = type === 'school'
   const checks = school ? {
-    name: 'Full name matches', email: 'School email matches', birthday: 'Birthdate matches',
-    campus: 'Allen High School', active: 'Currently enrolled', graduation: 'Graduation year matches',
+    name: 'Full name matches screenshot and account', email: 'School email matches account', birthday: 'Date of birth confirms age 14–18',
+    campus: 'Allen High School', active: 'Currently enrolled in Skyward', graduation: 'Graduation year matches',
   } : { code: 'Written code matches', face: 'Face matches authorized source' }
   const year = node('select')
   if (school) {
