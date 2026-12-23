@@ -2,13 +2,13 @@ import { getFirebaseAccountService } from '../server/firebase-admin.mjs'
 import { FirebaseIdentityError } from '../server/firebase-identity.mjs'
 import { enrollmentWorkflow } from '../server/enrollment-review.mjs'
 
-export function createEnrollmentHandler({ lookup, getService = getFirebaseAccountService } = {}) {
+export function createEnrollmentHandler({ policy, getService = getFirebaseAccountService } = {}) {
   return async (req, res) => {
     res.setHeader('Cache-Control', 'no-store')
     res.setHeader('Cross-Origin-Resource-Policy', 'same-origin')
     const reply = (code, status) => res.status(code).json({ status })
-    // No production connector until school authorization and staging review.
-    if (!lookup) return reply(503, 'unavailable')
+    // No production checks until school authorization and staging review.
+    if (!policy) return reply(503, 'unavailable')
     if (!['POST', 'GET'].includes(req.method)) return reply(405, 'invalid')
     if (req.headers['sec-fetch-site'] === 'cross-site' ||
         (req.headers.origin && req.headers.origin !== 'https://' + req.headers.host)) return reply(403, 'denied')
@@ -20,7 +20,7 @@ export function createEnrollmentHandler({ lookup, getService = getFirebaseAccoun
         !input || typeof input !== 'object' || Array.isArray(input))) return reply(400, 'invalid')
     try {
       const service = getService()
-      const run = enrollmentWorkflow({ ...service, lookup })
+      const run = enrollmentWorkflow({ ...service, policy })
       const result = await run(token, input)
       if (!result) return reply(403, 'denied')
       return res.status(200).json(result)

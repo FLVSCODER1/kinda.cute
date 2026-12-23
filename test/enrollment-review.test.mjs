@@ -1,24 +1,30 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { compareEnrollment, enrollmentWorkflow } from '../server/enrollment-review.mjs'
+import { manualEvidence, enrollmentWorkflow } from '../server/enrollment-review.mjs'
 import handler from '../api/enrollment.mjs'
 
 const day = 86400000
 const now = Date.UTC(2026, 11, 22)
 const email = 'fixture@student.allenisd.org'
 const profile = { firstName: 'Alex', lastName: 'Fixture', birthDate: Date.UTC(2010, 0, 1) }
-const record = { ...profile, email, checkedAt: now, validUntil: now + 120 * day,
-  graduationAt: now + 200 * day, campus: 'allen-high', ageVerified: true,
-  currentStudent: true, suspended: false, reviewRequired: false }
+const policy = {
+  validUntil: now + 120 * day,
+  graduationDates: { 2027: Date.UTC(2027, 4, 30) },
+  reviewerUids: ['moderator'.repeat(3)],
+}
+const checked = {
+  graduationYear: 2027,
+  confirmations: ['name', 'email', 'birthday', 'campus', 'active', 'graduation'],
+}
 
-test('trusted checks require matching, fresh evidence and cap validity', () => {
-  for (const patch of [{ currentStudent: false }, { ageVerified: false }, { campus: 'other' },
-    { lastName: 'Other' }, { birthDate: now }, { suspended: true }, { reviewRequired: true },
-    { checkedAt: now - day }, { checkedAt: now + 1 }, { graduationAt: now }, { validUntil: now }]) {
-    assert.equal(compareEnrollment({ ...record, ...patch }, profile, email, now), null)
+test('manual verification requires all checks, eligible age and a configured cutoff', () => {
+  for (const field of checked.confirmations) {
+    const confirmations = checked.confirmations.filter(item => item !== field)
+    assert.equal(manualEvidence({ ...checked, confirmations }, profile, now, policy), null)
   }
-  assert.equal(compareEnrollment(record, profile, email, now).recheckAt, now + 90 * day)
-  assert.equal(compareEnrollment({ ...record, graduationAt: now + day }, profile, email, now).recheckAt, now + day)
+  assert.equal(manualEvidence({ ...checked, graduationYear: 2030 }, profile, now, policy), null)
+  assert.equal(manualEvidence(checked, { ...profile, birthDate: now }, now, policy), null)
+  assert.equal(manualEvidence(checked, profile, now, policy).recheckAt, now + 90 * day)
 })
 
 test('existing moderator UID checks a student once; clients cannot set evidence', async () => {
@@ -40,10 +46,13 @@ test('existing moderator UID checks a student once; clients cannot set evidence'
     collection(name) {
       return { doc(id) { return { path: name + '/' + id, get() { return get(this) } } } }
     },
-    runTransaction: work => work({ get, set: (ref, value) => rows.set(ref.path, value) }),
+    runTransaction: work => work({ get,
+      update: (ref, value) => rows.set(ref.path, { ...rows.get(ref.path), ...value }),
+      set: (ref, value) => rows.set(ref.path, value) }),
   }
+  let time = now
   const run = enrollmentWorkflow({ auth, db, store: { consumeRateLimit: () => true },
-    lookup: async value => value === email ? record : null, clock: () => now })
+    policy, clock: () => time })
   const request = { action: 'request' }
   assert.equal(await run(student, request), null)
   rows.set('identityVerificationRequests/' + student, { status: 'approved' })
@@ -51,20 +60,46 @@ test('existing moderator UID checks a student once; clients cannot set evidence'
   assert.deepEqual(await run(student, request), { status: 'pending' })
   assert.equal(await run(student, request), null)
   const id = 'enrollmentReviews/' + student
-  const check = { action: 'check', uid: student, requestId: rows.get(id).requestId }
+  const check = { action: 'inspect', uid: student, requestId: rows.get(id).requestId }
   assert.equal(await run(student, check), null)
   assert.equal(await run(moderator, { ...check, uid: moderator }), null)
   assert.equal(await run(moderator, { ...check, birthDate: 1 }), null)
   assert.equal(await run(moderator, { ...check, requestId: 'obsolete' }), null)
-  assert.deepEqual(await run(moderator, check), { status: 'verified' })
+  const first = await run(moderator, check)
+  assert.equal(first.email, email)
+  assert.equal(first.birthDate, profile.birthDate)
+  assert.equal(first.photo, undefined)
+  const approve = { ...check, action: 'approve', ...checked, ticket: first.ticket }
+  assert.equal(await run(student, approve), null)
+  assert.equal(await run(moderator, { ...approve, confirmations: [] }), null)
+  assert.equal(await run(moderator, { ...approve, screenshot: 'not allowed' }), null)
+  time += 300_001
+  assert.equal(await run(moderator, approve), null)
+  const fresh = await run(moderator, check)
+  approve.ticket = fresh.ticket
+  rows.set('profiles/' + student, { ...profile, firstName: 'Changed' })
+  assert.equal(await run(moderator, approve), null)
+  rows.set('profiles/' + student, profile)
+  assert.deepEqual(await run(moderator, approve), { status: 'verified' })
+  assert.equal(await run(moderator, approve), null)
   assert.equal(rows.get(id).reviewedBy, moderator)
   assert.equal(await run(moderator, check), null)
   assert.deepEqual(await run(student, null), { status: 'verified' })
   assert.equal(rows.get('verifiedEligibility/' + student).email, undefined)
   assert.equal(rows.has('discoverableProfiles/' + student), false)
+  time += 91 * day
+  assert.deepEqual(await run(student, request), { status: 'pending' })
+  const renewal = { ...check, requestId: rows.get(id).requestId }
+  const renewalTicket = await run(moderator, renewal)
+  const decline = { ...renewal, action: 'decline', ticket: renewalTicket.ticket }
+  assert.deepEqual(await run(moderator, decline), { status: 'unconfirmed' })
+  assert.deepEqual(await run(student, null), { status: 'cooldown' })
+  assert.equal(await run(student, request), null)
+  time += day
+  assert.deepEqual(await run(student, request), { status: 'pending' })
 })
 
-test('deployed handler is closed without an authorized school connector', async () => {
+test('deployed handler is closed without an authorized reviewer policy', async () => {
   const res = { setHeader() {}, status(code) { this.code = code; return this }, json(value) { this.body = value } }
   await handler({ method: 'POST' }, res)
   assert.equal(res.code, 503)

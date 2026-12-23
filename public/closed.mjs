@@ -625,6 +625,71 @@ function renderReviewQueue(requests) {
   }
 }
 
+function renderSchoolReview(output, data, item) {
+  const form = document.createElement('form')
+  form.className = 'account-form'
+  const heading = document.createElement('strong')
+  heading.textContent = data.firstName + ' ' + data.lastName
+  const details = document.createElement('p')
+  details.textContent = data.email + ' · DOB ' + new Date(data.birthDate).toISOString().slice(0, 10)
+  const notice = document.createElement('p')
+  notice.textContent = 'Compare with the live Skyward record only if authorized. Do not upload or copy screenshots.'
+  form.append(heading, details, notice)
+  const confirmations = [
+    ['name', 'First and last names match'],
+    ['email', 'School email matches'],
+    ['birthday', 'Date of birth matches'],
+    ['campus', 'Campus is Allen High School'],
+    ['active', 'Enrollment is currently active'],
+    ['graduation', 'Graduation year matches the selection below'],
+  ]
+  for (const [key, label] of confirmations) {
+    const check = document.createElement('input')
+    check.type = 'checkbox'
+    check.name = 'confirmations'
+    check.value = key
+    check.required = true
+    const line = document.createElement('label')
+    line.className = 'discoverable-choice'
+    line.append(check, label)
+    form.append(line)
+  }
+  const year = document.createElement('select')
+  year.setAttribute('aria-label', 'Graduation year')
+  year.required = true
+  year.add(new Option('Select graduation year', ''))
+  for (const choice of data.years) year.add(new Option(choice, choice))
+  const approve = document.createElement('button')
+  approve.className = 'closed'
+  approve.type = 'submit'
+  approve.textContent = 'Confirm age and enrollment'
+  const decline = document.createElement('button')
+  decline.type = 'button'
+  decline.className = 'mode-switch'
+  decline.textContent = 'Unable to confirm'
+  const back = document.createElement('button')
+  back.type = 'button'
+  back.className = 'mode-switch'
+  back.textContent = 'Back to queue'
+  back.onclick = () => schoolCheck()
+  const target = { uid: item.uid, requestId: item.requestId, ticket: data.ticket }
+  decline.onclick = () => {
+    if (confirm('Mark this request unconfirmed? The student can retry after 24 hours.')) {
+      void schoolCheck({ ...target, action: 'decline' })
+    }
+  }
+  form.onsubmit = event => {
+    event.preventDefault()
+    void schoolCheck({ ...target, action: 'approve', graduationYear: Number(year.value),
+      confirmations: new FormData(form).getAll('confirmations') })
+  }
+  form.append(year, approve, decline, back)
+  output.replaceChildren(form)
+  setTimeout(() => {
+    if (form.isConnected) output.textContent = 'Review timed out. Refresh the queue to reopen.'
+  }, 300_000)
+}
+
 let enrollmentVersion = 0
 async function schoolCheck(action = null) {
   const version = ++enrollmentVersion
@@ -650,14 +715,18 @@ async function schoolCheck(action = null) {
       return
     }
     if (staff) {
-      if (action) return schoolCheck()
+      if (action?.action === 'inspect') return renderSchoolReview(output, data, action)
+      if (action) {
+        toast(data.status === 'verified' ? 'School check confirmed.' : 'Marked unconfirmed.')
+        return schoolCheck()
+      }
       output.textContent = data.requests.length ? 'Compare each pending request with the authorized school source.' : 'No school checks pending.'
       for (const item of data.requests) {
         const button = document.createElement('button')
         button.type = 'button'
         button.className = 'mode-switch'
         button.textContent = 'Check request ' + item.requestId.slice(0, 8)
-        button.addEventListener('click', () => schoolCheck({ action: 'check', uid: item.uid, requestId: item.requestId }))
+        button.addEventListener('click', () => schoolCheck({ action: 'inspect', uid: item.uid, requestId: item.requestId }))
         output.append(button)
       }
       return
@@ -665,7 +734,8 @@ async function schoolCheck(action = null) {
     const labels = {
       available: 'After photo approval, request a comparison of your name, birthday and school email with authorized school records.',
       pending: 'School check requested. A reviewer will check your age and enrollment.',
-      unconfirmed: 'We could not confirm your records. You can request another check after 24 hours.',
+      unconfirmed: 'We could not confirm your records. You can request another check now.',
+      cooldown: 'We could not confirm your records. Try again 24 hours after the decision.',
       verified: 'Age and current enrollment confirmed. Discovery still requires a separate moderation review.',
     }
     output.textContent = labels[data.status] || 'School check unavailable.'
@@ -675,6 +745,8 @@ async function schoolCheck(action = null) {
   }
 }
 document.querySelector('#request-enrollment').addEventListener('click', () => schoolCheck({ action: 'request' }))
+
+document.querySelector('#refresh-school')?.addEventListener('click', () => schoolCheck())
 
 async function loadReviewerQueue() {
   void schoolCheck()

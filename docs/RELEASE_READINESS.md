@@ -40,10 +40,9 @@ the deployed project.
 
 ## Required before live enrollment
 
-1. Connect the disabled enrollment review workflow to an approved production
-   eligibility adapter that supplies trusted age and current
-   enrollment evidence; a self-reported birth date or identity-photo match is
-   not sufficient.
+1. Approve manual school-record review, staff scope, cutoff dates and expiry
+   policy before activating the disabled endpoint. A self-reported birthday
+   or photo match alone cannot confirm age or enrollment.
 2. Add a server-side publisher for `discoverableProfiles` that requires current
    eligibility, explicit opt-in, and moderation approval. Never query private
    profile drafts as discovery candidates.
