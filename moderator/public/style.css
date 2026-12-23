@@ -1,0 +1,39 @@
+* { box-sizing: border-box }
+[hidden] { display:none!important }
+body { margin:0; font:16px/1.5 system-ui,sans-serif; background:#fbf7f4; color:#381d28 }
+header, nav, footer { display:flex; align-items:center; gap:12px; flex-wrap:wrap }
+header { background:white; border-bottom:1px solid #eadeda; padding:16px 5%; font-weight:600 }
+strong { font-size:34px; line-height:1; font-weight:950; letter-spacing:-2px; color:#c31742 }
+strong span { color:#381d28 }
+small, p { color:#715860; overflow-wrap:anywhere }
+small { font-size:14px }
+main { max-width:940px; margin:32px auto; padding:0 16px }
+button, select, input { font:inherit; border:1px solid #cfbec4; border-radius:10px; background:white; color:inherit; padding:10px 16px; min-height:46px }
+button { font-weight:650; cursor:pointer }
+button:hover { border-color:#b91841 }
+button:disabled { cursor:default; opacity:.5 }
+.primary, [aria-pressed=true] { background:#b91540; color:white; border-color:#b91540 }
+#exit,#refresh { margin-left:auto }
+h1, h2, p { margin:0 0 14px }
+h1 { font-size:26px; letter-spacing:-.8px }
+h2 { font-size:20px; overflow-wrap:anywhere }
+form, article { background:white; padding:clamp(18px,4vw,34px); border:1px solid #eadeda; border-radius:18px; margin-top:18px }
+#login { max-width:410px; margin:10vh auto 0 }
+#login input, #login button, select { width:100%; margin:6px 0 14px }
+label { display:flex; align-items:center; min-height:44px; gap:10px }
+#login label { display:block }
+input[type=checkbox] { width:20px; height:20px; min-height:0; accent-color:#b91540; flex:none }
+img { width:100%; max-height:56vh; object-fit:contain; border-radius:10px; background:#f5efed }
+.columns { display:grid; grid-template-columns:1fr 1fr; gap:24px }
+.columns > * { min-width:0 }
+code { display:block; font-size:30px; letter-spacing:5px; font-weight:bold }
+footer { margin-top:18px }
+#status { text-align:center; margin:20px auto; max-width:55ch }
+@media(max-width:640px) {
+  .columns { grid-template-columns:1fr }
+  nav, footer { gap:6px }
+  button { padding:9px 11px; font-size:14px }
+  header { gap:8px }
+  small { order:3; width:100% }
+  main { margin-top:16px }
+}

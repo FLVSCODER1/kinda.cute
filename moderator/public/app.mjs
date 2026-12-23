@@ -1,0 +1,189 @@
+import { preview, call } from './client.mjs'
+
+const $ = selector => document.querySelector(selector)
+const login = $('#login'), work = $('#work'), status = $('#status')
+const tabs = [...document.querySelectorAll('[data-type]')]
+let token, photo, timeout, idle, generation = 0, type = 'photo', pending = []
+function node(tag, text = '') {
+  const el = document.createElement(tag)
+  el.textContent = text
+  return el
+}
+function button(label, click) {
+  const el = node('button', label)
+  el.type = 'button'
+  el.onclick = click
+  return el
+}
+function reset(message = '') {
+  clearTimeout(timeout)
+  work.replaceChildren()
+  if (photo) URL.revokeObjectURL(photo)
+  photo = null
+  status.textContent = message
+  return ++generation
+}
+function signOut(message = '') {
+  token = null
+  pending = []
+  clearTimeout(idle)
+  reset(message)
+  login.reset()
+  login.hidden = preview
+  $('#exit').hidden = $('#queue').hidden = true
+  login.querySelector('button').disabled = false
+}
+function touch() {
+  if (!token) return
+  clearTimeout(idle)
+  idle = setTimeout(() => signOut('Session timed out. Sign in again.'), 600000)
+}
+for (const event of ['keydown', 'pointerdown']) document.addEventListener(event, touch)
+window.addEventListener('pagehide', () => signOut())
+$('#exit').onclick = () => signOut()
+login.onsubmit = async event => {
+  event.preventDefault()
+  const id = reset('Signing in…')
+  const input = Object.fromEntries(new FormData(login))
+  login.reset()
+  login.querySelector('button').disabled = true
+  try {
+    const result = await call('login', input)
+    if (generation !== id) return
+    if (!result.idToken) throw new Error()
+    token = result.idToken
+    touch()
+    start()
+  } catch (error) {
+    if (generation === id) signOut(error.status === 429 ? 'Too many attempts. Try again later.' :
+      'Could not sign in. Check your credentials and reviewer access.')
+  }
+}
+function start() {
+  login.hidden = true
+  $('#exit').hidden = preview
+  $('#queue').hidden = false
+  refresh()
+}
+function failure(id, error) {
+  if (generation !== id) return
+  if (error.status === 401) return signOut('Session expired. Sign in again.')
+  reset(error.status === 403 ? 'Access denied or case expired. Refresh the queue.' :
+    'Could not complete the request. Refresh to check the latest status.')
+}
+async function refresh(message = '') {
+  const id = reset('Loading queue…')
+  pending = []
+  for (const tab of tabs) tab.setAttribute('aria-pressed', String(type === tab.dataset.type))
+  try {
+    const data = await call(type, null, token)
+    if (id !== generation) return
+    pending = data.requests
+    show(0, message)
+  } catch (error) {
+    if (id === generation && error.status === 503 && type === 'school') {
+      reset('School checks unavailable. Age and enrollment review requires an authorized school source.')
+    } else failure(id, error)
+  }
+}
+for (const tab of tabs) tab.onclick = () => { type = tab.dataset.type; refresh() }
+$('#refresh').onclick = () => refresh()
+function show(index, message = '') {
+  const id = reset(message)
+  const item = pending[index]
+  if (!item) return reset(message + ' No pending requests.')
+  const card = node('article')
+  const school = type === 'school'
+  card.append(node('p', 'Request ' + (index + 1) + ' of ' + pending.length),
+    node('h1', school ? 'School check · ' + item.requestId.slice(0, 8) : item.displayName || 'Photo review'))
+  const actions = node('footer')
+  const open = button(school ? 'Review details' : 'View photo', async () => {
+    actions.remove()
+    status.textContent = 'Loading…'
+    try {
+      const target = { uid: item.uid }
+      if (school) target.requestId = item.requestId
+      const result = await call(type, { ...target, action: school ? 'inspect' : 'photo' }, token)
+      if (id !== generation) return
+      const columns = node('div'), fields = node('div')
+      columns.className = 'columns'
+      if (school) {
+        const info = node('div')
+        info.append(node('h2', result.firstName + ' ' + result.lastName), node('p', result.email),
+          node('p', 'Birthdate: ' + new Date(result.birthDate).toISOString().slice(0, 10)),
+          node('p', 'Check against the authorized school source. Do not copy or upload records.'))
+        target.ticket = result.ticket
+        columns.append(info)
+      } else {
+        const image = new Image()
+        image.alt = 'Private verification submission'
+        photo = URL.createObjectURL(result)
+        image.src = photo
+        await image.decode()
+        if (id !== generation) return
+        columns.append(image)
+        fields.append(node('p', item.email), node('small', 'Expected code'), node('code', item.code))
+      }
+      status.textContent = ''
+      columns.append(fields)
+      card.append(columns)
+      decision(fields, target, result.years, index)
+      timeout = setTimeout(() => reset('Case closed for privacy. Refresh to reopen.'), 300000)
+    } catch (error) { failure(id, error) }
+  })
+  open.className = 'primary'
+  actions.append(open)
+  if (pending.length > 1) actions.append(button('Next request', () => show((index + 1) % pending.length)))
+  card.append(actions)
+  work.append(card)
+  open.focus({ preventScroll: true })
+}
+function decision(fields, target, years, index) {
+  const school = type === 'school'
+  const checks = school ? {
+    name: 'Full name matches', email: 'School email matches', birthday: 'Birthdate matches',
+    campus: 'Allen High School', active: 'Currently enrolled', graduation: 'Graduation year matches',
+  } : { code: 'Written code matches', face: 'Face matches authorized source' }
+  const year = node('select')
+  if (school) {
+    year.setAttribute('aria-label', 'Graduation year')
+    year.add(new Option('Select graduation year', ''))
+    for (const value of years) year.add(new Option(value, value))
+    fields.append(year)
+  }
+  const inputs = Object.values(checks).map(text => {
+    const row = node('label', text)
+    const box = node('input')
+    box.type = 'checkbox'
+    row.prepend(box)
+    fields.append(row)
+    return box
+  })
+  const actions = node('footer')
+  const approve = button(school ? 'Confirm school check' : 'Approve photo', () => submit(true))
+  approve.className = 'primary'
+  approve.disabled = true
+  fields.onchange = () => {
+    approve.disabled = !inputs.every(box => box.checked) || (school && !year.value)
+  }
+  actions.append(approve, button(school ? 'Unable to confirm' : 'Reject photo', () => submit(false)),
+    button('Back', () => show(index)))
+  fields.append(actions)
+  async function submit(ok) {
+    if (ok && approve.disabled) return
+    if (!confirm(ok ? 'Record approval for this request?' : 'Record that this request could not be verified?')) return
+    const payload = school ? ok ? { action: 'approve', graduationYear: Number(year.value),
+      confirmations: Object.keys(checks) } : { action: 'decline' } : { decision: ok ? 'approved' : 'rejected' }
+    const id = reset('Saving decision…')
+    try {
+      const data = await call(type, { ...target, ...payload }, token)
+      if (id !== generation) return
+      if (data.status !== (school ? ok ? 'verified' : 'unconfirmed' : payload.decision)) throw new Error()
+      refresh(preview ? 'Sample decision recorded.' : 'Decision saved.')
+    } catch (error) { failure(id, error) }
+  }
+}
+if (preview) {
+  $('#mode').textContent = 'Preview · Fictional cases only'
+  start()
+} else signOut()
