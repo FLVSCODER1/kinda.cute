@@ -1,3 +1,5 @@
+import { discoverCards, editCard } from './account-cards.mjs'
+const previewDeck = null
 import { clean, key, suggestions } from './interests.mjs'
 import { localPhoto, verificationPhotoInfo } from './photo.mjs'
 
@@ -68,10 +70,10 @@ const profileBack = document.querySelector('#profile-back')
 const profileNext = document.querySelector('#profile-next')
 const profileSubmit = document.querySelector('#profile-submit')
 const dailySevenPanel = document.querySelector('#daily-seven-panel')
-const dailySevenSummary = document.querySelector('#daily-seven-summary')
+const discovery = document.querySelector('#discovery')
+const editorHost = document.querySelector('#editor-host')
+let disposeEditor
 const dailySevenStatus = document.querySelector('#daily-seven-status')
-const dailySevenCards = document.querySelector('#daily-seven-cards')
-const editProfile = document.querySelector('#edit-profile')
 const dailySignOut = document.querySelector('#daily-sign-out')
 const verificationStatus = document.querySelector('#verification-status')
 const startVerification = document.querySelector('#start-verification')
@@ -136,8 +138,9 @@ function clearSession(message = '') {
   selectedPhoto = ''
   selectedInterests = []
   currentProfile = null
-  dailySevenCards.replaceChildren()
-  dailySevenSummary.textContent = ''
+  disposeEditor?.()
+  disposeEditor = null
+  discovery.shadowRoot?.replaceChildren()
   verificationStatus.textContent = ''
   reviewVersion++
   enrollmentVersion++
@@ -290,30 +293,19 @@ function showProfileForm(mode, profile = null) {
   document.title = `kinda. · ${mode === 'edit' ? 'Edit profile' : 'Set up profile'}`
 }
 
-function renderDailySeven(profiles) {
-  dailySevenCards.replaceChildren()
-  for (const profile of profiles) {
-    if (!profile || typeof profile.displayName !== 'string' ||
-        typeof profile.photo !== 'string' || !profile.photo.startsWith('data:image/jpeg;base64,')) continue
-    const card = document.createElement('article')
-    card.className = 'daily-seven-card'
-    const image = new Image()
-    image.alt = ''
-    image.src = profile.photo
-    const content = document.createElement('div')
-    const heading = document.createElement('h2')
-    heading.textContent = Number.isInteger(profile.age)
-      ? `${profile.displayName}, ${profile.age}`
-      : profile.displayName
-    const bio = document.createElement('p')
-    bio.textContent = profile.bio || ''
-    const interests = document.createElement('p')
-    interests.className = 'daily-seven-interests'
-    interests.textContent = Array.isArray(profile.interests) ? profile.interests.join(' · ') : ''
-    content.append(heading, bio, interests)
-    card.append(image, content)
-    dailySevenCards.append(card)
-  }
+async function saveCard(payload) {
+  const session = idToken
+  const response = await fetch('/api/profile', {
+    method: 'PUT',
+    headers: { Authorization: 'Bearer ' + session, 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  })
+  const data = await response.json().catch(() => ({}))
+  if (session !== idToken) return
+  if (response.status === 401) return clearSession('Your sign-in expired. Please sign in again.')
+  if (!response.ok || !data.profile) throw Error(data.error || 'Could not save changes.')
+  currentProfile = data.profile
+  storedPhoto = currentProfile.photo
 }
 
 function clearReviewImages() {
@@ -763,6 +755,8 @@ function refreshReview() {
 }
 
 function selectView(view) {
+  dailySevenPanel.dataset.view = view
+  document.querySelector('#daily-seven-title').hidden = view !== 'review'
   for (const button of views) {
     const selected = button.dataset.view === view
     button.setAttribute('aria-pressed', String(selected))
@@ -776,10 +770,6 @@ function selectView(view) {
 }
 
 for (const button of views) button.addEventListener('click', () => selectView(button.dataset.view))
-document.querySelector('#open-pack').addEventListener('click', () => {
-  selectView('me')
-  document.querySelector('[data-view="me"]').focus()
-})
 document.querySelector('#refresh-review').addEventListener('click', refreshReview)
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) refreshReview()
@@ -797,13 +787,18 @@ async function showDailySeven(profile = currentProfile, view = 'pack') {
   authPanel.hidden = true
   reviewPanel.hidden = true
   dailySevenPanel.hidden = false
-  dailySevenSummary.textContent = 'Private preview · Age is self-reported. ' +
-    (profile.discoverable ? 'You opted in for future review.' : 'Discovery is off.')
+  disposeEditor?.()
+  disposeEditor = editCard(editorHost, profile, saveCard, () => selectView('pack'))
   dailySevenStatus.textContent = 'Checking pilot availability…'
-  renderDailySeven([profile])
+  discovery.shadowRoot?.replaceChildren()
   selectView(view)
 
   try {
+    if (previewDeck) {
+      dailySevenStatus.textContent = 'Preview · Fictional profiles only'
+      discoverCards(discovery, previewDeck, true)
+      return
+    }
     const response = await fetch('/api/daily-seven', {
       headers: { Authorization: `Bearer ${idToken}` },
       cache: 'no-store',
@@ -818,9 +813,10 @@ async function showDailySeven(profile = currentProfile, view = 'pack') {
       dailySevenStatus.textContent = body.error || 'Daily Seven is temporarily unavailable.'
       return
     }
+    discoverCards(discovery, body.availability !== 'pilot_closed' && Array.isArray(body.profiles) ? body.profiles : [])
     dailySevenStatus.textContent = body.availability === 'pilot_closed'
       ? 'Discovery isn’t open yet. Photo approval won’t unlock it. Check your status under Review.'
-      : 'Discovery is unavailable.'
+      : ''
   } catch {
     if (session === idToken) dailySevenStatus.textContent = 'Could not reach Daily Seven right now.'
   }
@@ -1040,9 +1036,6 @@ profileForm?.addEventListener('submit', async event => {
   }
 })
 
-editProfile?.addEventListener('click', () => {
-  if (idToken) showProfileForm('edit', currentProfile)
-})
 
 startVerification?.addEventListener('click', beginVerification)
 submitVerification?.addEventListener('click', submitVerificationRequest)

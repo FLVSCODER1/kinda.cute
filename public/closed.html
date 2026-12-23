@@ -99,22 +99,17 @@
       </section>
       <section id="daily-seven-panel" class="welcome" aria-labelledby="daily-seven-title" hidden>
         <nav class="home-nav" aria-label="Account">
-          <button type="button" data-view="pack" aria-pressed="true">Daily Seven</button>
+          <button type="button" data-view="pack" aria-pressed="true">Discover</button>
           <button type="button" data-view="me" aria-pressed="false">Me</button>
           <button type="button" data-view="review" aria-pressed="false">Review</button>
         </nav>
         <h1 id="daily-seven-title">Daily Seven</h1>
         <div id="pack-view">
           <p id="daily-seven-status" class="field-status" role="status"></p>
-          <button id="open-pack" class="private-pack" type="button">
-            <span>kinda.</span>Preview my card
-          </button>
-          <p class="field-status">Only you can see this preview. It uses your own profile.</p>
+          <div id="discovery"></div>
         </div>
         <div id="me-view" hidden>
-          <div id="daily-seven-cards" class="daily-seven-cards"></div>
-          <p id="daily-seven-summary" class="field-status"></p>
-          <button id="edit-profile" class="mode-switch" type="button">Edit profile</button>
+          <div id="editor-host"></div>
         </div>
         <div id="review-view" hidden>
           <h2>Age &amp; enrollment</h2>
@@ -167,6 +162,97 @@
       <span>Safety comes before launch.</span>
     </footer>
     <p id="notice" role="status" aria-live="polite"></p>
+    <template id="wrapper">
+      <div class="scene">
+        <div class="deck">
+          <div class="behind purple"><span>♥</span></div>
+          <div class="behind yellow"><span>♥</span></div>
+          <button class="packet" data-action="open" aria-label="Tear open the Daily Seven">
+            <span class="seal" aria-hidden="true"><span class="tear">◂ ┄ ┄ ┄ ┄ ┄ ┄ ┄ ┄ ┄ ┄ ┄ ▸</span></span>
+            <span class="rip" aria-hidden="true"></span>
+            <span class="sleeve">
+            <span class="brand">
+              <svg
+                viewBox="0 0 448 126"
+                aria-hidden="true"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="31"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="M16 20V109M70 51L19 87M42 71L72 109M107 52V109" />
+                <path d="M107 35C71 14 96-6 107 8C118-6 143 14 107 35Z" fill="currentColor" stroke="none" />
+                <path d="M146 51V109M146 78C146 43 202 37 202 75V109" />
+                <circle cx="264" cy="80" r="29" />
+                <path d="M293 20V109" />
+                <circle cx="355" cy="80" r="29" />
+                <path d="M384 51V109" />
+                <circle cx="429" cy="106" r="18" fill="currentColor" stroke="none" />
+              </svg>
+            </span>
+            <span class="edition">THE DAILY SEVEN</span>
+            <span class="art"
+              ><svg class="pair" viewBox="0 0 240 140" aria-hidden="true">
+                <defs>
+                  <path
+                    id="heart"
+                    d="M0 55C-12 51-58 14-58-13C-58-44-20-58 0-31C20-58 58-44 58-13C58 14 12 51 0 55Z"
+                  />
+                  <g id="face" fill="#49182b">
+                    <ellipse cx="-4" cy="-5" rx="3.4" ry="7" />
+                    <ellipse cx="19" cy="-5" rx="3.4" ry="7" />
+                    <path
+                      d="M2 5Q8 14 14 5"
+                      fill="none"
+                      stroke="#49182b"
+                      stroke-width="3"
+                      stroke-linecap="round"
+                    />
+                    <ellipse cx="-15" cy="5" rx="7" ry="4" fill="#ffb9ae" />
+                    <ellipse cx="30" cy="5" rx="7" ry="4" fill="#ffb9ae" />
+                  </g>
+                </defs>
+                <g transform="translate(79 65) rotate(-13)">
+                  <use href="#heart" fill="#ff4960" stroke="#49182b" stroke-width="4" />
+                  <use href="#face" />
+                </g>
+                <g transform="translate(164 81) rotate(13) scale(-.88 .88)">
+                  <use href="#heart" fill="#ffa1bd" stroke="#49182b" stroke-width="4.5" />
+                  <use href="#face" />
+                  <ellipse cx="-15" cy="5" rx="7" ry="4" fill="#ff6581" />
+                  <ellipse cx="30" cy="5" rx="7" ry="4" fill="#ff6581" />
+                </g>
+                <g fill="#e92747">
+                  <path class="spark" d="M157 0Q158 15 169 16Q158 17 157 32Q155 17 145 16Q155 15 157 0" />
+                  <path class="spark" d="M24 87Q26 99 36 100Q26 101 24 114Q23 101 13 100Q23 99 24 87" />
+                  <path class="spark" d="M224 20Q225 32 235 33Q225 34 224 46Q223 34 213 33Q223 32 224 20" />
+                </g>
+              </svg>
+            </span>
+            <span class="series">SERIES 01 <b>✦</b> <span class="count"></span></span>
+            </span>
+          </button>
+        </div>
+        <svg
+          class="doodle"
+          aria-hidden="true"
+          viewBox="0 0 500 480"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="4"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path d="M71 83 48 63m40 5-6-29M54 103l-29-6M425 347l14 3m-19 12 21 17" />
+          <path d="M405 79c-31-33 5-58 9-27 21-27 42 6-9 27Z" transform="rotate(12 411 60)" />
+          <path
+            fill="var(--cream)"
+            d="M58 337q2 27 21 30-19 4-22 31-4-27-22-31 19-4 23-30ZM453 130q2 17 15 20-14 4-15 20-2-16-15-20 13-3 15-20Z"
+          />
+        </svg>
+      </div>
+    </template>
     <script type="module" src="/app.mjs"></script>
   </body>
 </html>

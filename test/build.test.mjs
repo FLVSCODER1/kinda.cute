@@ -6,24 +6,8 @@ import { join } from 'node:path'
 import { roster, startDemo } from '../public/deck.mjs'
 import { build } from '../scripts/build.mjs'
 
-const demoFiles = [
-  'app.css',
-  'app.mjs',
-  'art.mjs',
-  'customize.mjs',
-  'deck.mjs',
-  'editor.css',
-  'editor.mjs',
-  'index.html',
-  'interests.mjs',
-  'pack.mjs',
-  'photo.mjs',
-  'preferences.mjs',
-  'safety.mjs',
-  'samples.html',
-  'samples.mjs',
-]
 const appFiles = [
+  'account-cards.mjs', 'cards.css', 'art.mjs', 'pack.mjs', 'editor.mjs', 'editor.css', 'customize.mjs',
   'app.css',
   'app-icon-192.png',
   'app-icon-512.png',
@@ -45,18 +29,16 @@ test('public build includes account creation; synthetic demo stays in protected 
     assert.deepEqual(
       (await readdir(out)).sort(),
       [
-        ...demoFiles,
-        'app-icon-192.png',
-        'app-icon-512.png',
-        'app-icon.svg',
-        'manifest.webmanifest',
-        'service-worker.js',
+        ...appFiles, 'deck.mjs', 'samples.html', 'samples.mjs',
         'enrollment.mjs',
         'lab.html',
         'lab.mjs',
       ].sort(),
     )
     assert.match(await readFile(join(out, 'lab.html'), 'utf8'), /lab\.mjs/)
+    const preview = await readFile(join(out, 'index.html'), 'utf8')
+    assert.equal(preview, await readFile(new URL('../public/closed.html', import.meta.url), 'utf8'))
+    assert.match(await readFile(join(out, 'app.mjs'), 'utf8'), /sampleCards/)
     await build(out, environment)
     assert.deepEqual((await readdir(out)).sort(), [...appFiles].sort())
     const landing = await readFile(join(out, 'index.html'), 'utf8')
@@ -71,7 +53,10 @@ test('public build includes account creation; synthetic demo stays in protected 
     assert.match(styles, /\.account-form\s*\{[\s\S]*margin-inline: auto/)
     assert.match(styles, /\.account-form textarea\s*\{[\s\S]*resize: vertical/)
     assert.match(landing, /id="daily-seven-panel"/)
-    assert.match(landing, /id="edit-profile"/)
+    assert.match(landing, /id="editor-host"/)
+    assert.match(landing, /id="wrapper"/)
+    assert.match(landing, /id="discovery"/)
+    assert.doesNotMatch(await readFile(join(out, 'app.mjs'), 'utf8'), /sampleCards|deck\.mjs/)
     assert.match(landing, /hidden id="start-verification"/)
     assert.match(styles, /\[hidden\] \{ display: none !important; \}/)
     for (const view of ['me', 'review', 'pack']) {

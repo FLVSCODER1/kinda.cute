@@ -210,3 +210,24 @@ test('rate limit and storage failure stop writes after first authentication', as
   )
   assert.equal(f.saved.size, 0)
 })
+
+test('private card edits round-trip without allowing review flags or unsafe answers', async () => {
+  const f = fixture()
+  const fields = { displayName: 'Kai', lastName: 'Lee', interests: [], photo: PHOTO }
+  const card = {
+    style: [1, 'Dots', 'Thin', 'Rounded', 'Classic'],
+    questions: ['My ideal Saturday…'], answers: ['Guitar'], gallery: ['data:image/jpeg;base64,/9gA/9k='],
+  }
+  await f.service.createProfile(ID_TOKEN, { ...fields, birthDate: '2009-12-21' })
+  const edited = await f.service.saveProfile(ID_TOKEN, { ...fields, card })
+  assert.deepEqual(edited.card, card)
+  assert.equal(edited.status, 'private')
+  assert.deepEqual((await f.service.saveProfile(ID_TOKEN, fields)).card, card)
+  for (const change of [
+    { approved: true }, { gallery: [PHOTO] }, { gallery: ['https://example.org/photo'] },
+    { style: [] }, { answers: ['https://example.org'] }, { questions: ['unknown'] },
+  ]) {
+    await assert.rejects(f.service.saveProfile(ID_TOKEN, { ...fields, card: { ...card, ...change } }),
+      error => error.status === 400)
+  }
+})
