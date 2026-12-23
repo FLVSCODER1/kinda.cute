@@ -7,7 +7,7 @@ kindawantu.vercel.app API through a same-origin server function. Keep that
 domain under team control. Reviewer provisioning and the school policy
 remain on the shared backend. Never use student accounts for moderation.
 
-Preview builds use fictional in-memory cases; the server rejects requests
+Only production on main can access the shared backend. All other builds use fictional in-memory cases; the server rejects requests
 outside production. Exercise photo load, both decisions, school checks,
 sign-out and empty/error states with synthetic identities before cutover.
 Do not activate school review without school authorization and approved

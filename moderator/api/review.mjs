@@ -46,4 +46,4 @@ export function gateway(environment, request = fetch) {
     }
   }
 }
-export default gateway(process.env.VERCEL_ENV)
+export default gateway(process.env.VERCEL_GIT_COMMIT_REF === 'main' ? process.env.VERCEL_ENV : 'preview')

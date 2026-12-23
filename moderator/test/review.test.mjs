@@ -42,3 +42,11 @@ test('photo queue uses existing authorization and school gate stays closed', asy
   assert.deepEqual(response.data.requests, [])
   assert.equal((await run('school', null, () => new Response(null, { status: 503 }))).code, 503)
 })
+
+test('branch builds never enable the production reviewer gateway', async () => {
+  const { default: handler } = await import('../api/review.mjs')
+  if (process.env.VERCEL_GIT_COMMIT_REF === 'main' && process.env.VERCEL_ENV === 'production') return
+  const res = { setHeader() {}, status(code) { this.code = code; return this }, json() {} }
+  await handler({}, res)
+  assert.equal(res.code, 404)
+})
