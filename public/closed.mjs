@@ -85,10 +85,6 @@ const verificationConsent = document.querySelector('#verification-consent')
 const verificationCaptureStatus = document.querySelector('#verification-capture-status')
 const submitVerification = document.querySelector('#submit-verification')
 const cancelVerification = document.querySelector('#cancel-verification')
-const reviewPanel = document.querySelector('#review-panel')
-const reviewStatus = document.querySelector('#review-status')
-const reviewRequests = document.querySelector('#review-requests')
-const reviewSignOut = document.querySelector('#review-sign-out')
 const interestInput = document.querySelector('#profile-interest')
 const interestHelp = document.querySelector('#interest-help')
 const interestCount = document.querySelector('#interest-count')
@@ -108,9 +104,7 @@ let photoController = null
 let profileMode = 'setup'
 let profileStep = 0
 let currentProfile = null
-let accountRole = 'student'
 let verificationChallenge = null
-let reviewImageUrls = []
 const MAX_PROFILE_PHOTO_LENGTH = 700 * 1024
 
 function setAuthMode(mode) {
@@ -118,7 +112,7 @@ function setAuthMode(mode) {
   const signingUp = mode === 'signup'
   authDescription.textContent = signingUp
     ? 'Create an account with your verified Allen ISD student email.'
-    : 'Sign in with your verified student account or authorized reviewer account.'
+    : 'Sign in with your verified student account.'
   authSubmit.textContent = signingUp ? 'Create account' : 'Sign in'
   accountMode.textContent = signingUp
     ? 'Already have an account? Sign in'
@@ -129,7 +123,6 @@ function setAuthMode(mode) {
 
 function clearSession(message = '') {
   resetVerificationPhoto()
-  clearReviewImages()
   photoController?.abort()
   photoController = null
   photoProcessing = false
@@ -144,15 +137,12 @@ function clearSession(message = '') {
   verificationStatus.textContent = ''
   reviewVersion++
   enrollmentVersion++
-  document.querySelector('#school-queue').replaceChildren()
   document.querySelector('#enrollment-status').textContent = ''
-  accountRole = 'student'
   verificationChallenge = null
   profileMode = 'setup'
   profileStep = 0
   setupPanel.hidden = true
   dailySevenPanel.hidden = true
-  reviewPanel.hidden = true
   verificationCapture.hidden = true
   authPanel.hidden = false
   profileForm.reset()
@@ -247,7 +237,6 @@ function showProfileForm(mode, profile = null) {
   currentProfile = profile
   authPanel.hidden = true
   dailySevenPanel.hidden = true
-  reviewPanel.hidden = true
   setupPanel.hidden = false
   profileForm.reset()
   profileForm.elements.displayName.value = profile?.displayName ?? ''
@@ -306,11 +295,6 @@ async function saveCard(payload) {
   if (!response.ok || !data.profile) throw Error(data.error || 'Could not save changes.')
   currentProfile = data.profile
   storedPhoto = currentProfile.photo
-}
-
-function clearReviewImages() {
-  for (const url of reviewImageUrls) URL.revokeObjectURL(url)
-  reviewImageUrls = []
 }
 
 let reviewVersion = 0
@@ -464,205 +448,10 @@ async function submitVerificationRequest() {
   }
 }
 
-function renderReviewQueue(requests) {
-  clearReviewImages()
-  reviewRequests.replaceChildren()
-  if (!requests.length) {
-    reviewStatus.textContent = 'No pending requests.'
-    return
-  }
-  reviewStatus.textContent = `${requests.length} pending request${requests.length === 1 ? '' : 's'}.`
-  for (const request of requests) {
-    const card = document.createElement('article')
-    card.className = 'review-request'
-    const heading = document.createElement('h2')
-    heading.textContent = request.displayName || 'Student account'
-    const account = document.createElement('p')
-    account.textContent = request.email
-    const challenge = document.createElement('p')
-    challenge.textContent = `One-time code: ${request.code}`
-    const submitted = document.createElement('p')
-    submitted.textContent = `Submitted: ${new Date(request.submittedAt).toLocaleString()}`
-    const imageStatus = document.createElement('p')
-    imageStatus.className = 'field-status'
-    imageStatus.textContent = 'Load the private original to review it.'
-    const loadImage = document.createElement('button')
-    loadImage.type = 'button'
-    loadImage.textContent = 'Load private photo'
-    let privatePhotoUrl = ''
-    const decisionButtons = document.createElement('div')
-    decisionButtons.className = 'daily-seven-actions'
-    const approve = document.createElement('button')
-    approve.type = 'button'
-    approve.textContent = 'Approve identity match'
-    approve.disabled = true
-    const reject = document.createElement('button')
-    reject.type = 'button'
-    reject.textContent = 'Reject'
-    reject.disabled = true
-
-    loadImage.addEventListener('click', async () => {
-      loadImage.disabled = true
-      imageStatus.textContent = 'Loading private photo...'
-      try {
-        const response = await fetch(
-          '/api/verification-review',
-          {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              Authorization: `Bearer ${idToken}`,
-            },
-            body: JSON.stringify({ action: 'photo', uid: request.uid }),
-            cache: 'no-store',
-          },
-        )
-        if (response.status === 401) {
-          clearSession('Your reviewer sign-in expired.')
-          return
-        }
-        if (!response.ok || response.headers.get('content-type')?.split(';')[0] !== 'image/jpeg') {
-          imageStatus.textContent = 'The private photo is unavailable.'
-          return
-        }
-        privatePhotoUrl = URL.createObjectURL(await response.blob())
-        reviewImageUrls.push(privatePhotoUrl)
-        const image = new Image()
-        image.alt = 'Private identity-review photo'
-        image.onload = () => {
-          imageStatus.textContent = 'Compare the face and written code with the authorized school source.'
-          approve.disabled = false
-          reject.disabled = false
-        }
-        image.onerror = () => {
-          URL.revokeObjectURL(privatePhotoUrl)
-          reviewImageUrls = reviewImageUrls.filter(url => url !== privatePhotoUrl)
-          privatePhotoUrl = ''
-          image.remove()
-          imageStatus.textContent = 'The private photo could not be displayed; no decision can be recorded.'
-        }
-        image.src = privatePhotoUrl
-        card.insertBefore(image, imageStatus)
-      } catch {
-        imageStatus.textContent = 'Could not load the private photo.'
-      } finally {
-        loadImage.disabled = false
-      }
-    })
-
-    async function decide(decision) {
-      approve.disabled = true
-      reject.disabled = true
-      try {
-        const response = await fetch('/api/verification-review', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${idToken}`,
-          },
-          body: JSON.stringify({ uid: request.uid, decision }),
-          cache: 'no-store',
-        })
-        const body = await response.json().catch(() => ({}))
-        if (response.status === 401) {
-          clearSession('Your reviewer sign-in expired.')
-          return
-        }
-        if (!response.ok) {
-          imageStatus.textContent = body.error || 'Could not record this decision.'
-          approve.disabled = false
-          reject.disabled = false
-          return
-        }
-        URL.revokeObjectURL(privatePhotoUrl)
-        reviewImageUrls = reviewImageUrls.filter(url => url !== privatePhotoUrl)
-        card.remove()
-        await loadReviewerQueue()
-      } catch {
-        imageStatus.textContent = 'Could not record this decision.'
-        approve.disabled = false
-        reject.disabled = false
-      }
-    }
-
-    approve.addEventListener('click', () => decide('approved'))
-    reject.addEventListener('click', () => decide('rejected'))
-    decisionButtons.append(approve, reject)
-    card.append(heading, account, challenge, submitted, loadImage, imageStatus, decisionButtons)
-    reviewRequests.append(card)
-  }
-}
-
-function renderSchoolReview(output, data, item) {
-  const form = document.createElement('form')
-  form.className = 'account-form'
-  const heading = document.createElement('strong')
-  heading.textContent = data.firstName + ' ' + data.lastName
-  const details = document.createElement('p')
-  details.textContent = data.email + ' · DOB ' + new Date(data.birthDate).toISOString().slice(0, 10)
-  const notice = document.createElement('p')
-  notice.textContent = 'Compare with the live Skyward record only if authorized. Do not upload or copy screenshots.'
-  form.append(heading, details, notice)
-  const confirmations = [
-    ['name', 'First and last names match'],
-    ['email', 'School email matches'],
-    ['birthday', 'Date of birth matches'],
-    ['campus', 'Campus is Allen High School'],
-    ['active', 'Enrollment is currently active'],
-    ['graduation', 'Graduation year matches the selection below'],
-  ]
-  for (const [key, label] of confirmations) {
-    const check = document.createElement('input')
-    check.type = 'checkbox'
-    check.name = 'confirmations'
-    check.value = key
-    check.required = true
-    const line = document.createElement('label')
-    line.className = 'discoverable-choice'
-    line.append(check, label)
-    form.append(line)
-  }
-  const year = document.createElement('select')
-  year.setAttribute('aria-label', 'Graduation year')
-  year.required = true
-  year.add(new Option('Select graduation year', ''))
-  for (const choice of data.years) year.add(new Option(choice, choice))
-  const approve = document.createElement('button')
-  approve.className = 'closed'
-  approve.type = 'submit'
-  approve.textContent = 'Confirm age and enrollment'
-  const decline = document.createElement('button')
-  decline.type = 'button'
-  decline.className = 'mode-switch'
-  decline.textContent = 'Unable to confirm'
-  const back = document.createElement('button')
-  back.type = 'button'
-  back.className = 'mode-switch'
-  back.textContent = 'Back to queue'
-  back.onclick = () => schoolCheck()
-  const target = { uid: item.uid, requestId: item.requestId, ticket: data.ticket }
-  decline.onclick = () => {
-    if (confirm('Mark this request unconfirmed? The student can retry after 24 hours.')) {
-      void schoolCheck({ ...target, action: 'decline' })
-    }
-  }
-  form.onsubmit = event => {
-    event.preventDefault()
-    void schoolCheck({ ...target, action: 'approve', graduationYear: Number(year.value),
-      confirmations: new FormData(form).getAll('confirmations') })
-  }
-  form.append(year, approve, decline, back)
-  output.replaceChildren(form)
-  setTimeout(() => {
-    if (form.isConnected) output.textContent = 'Review timed out. Refresh the queue to reopen.'
-  }, 300_000)
-}
-
 let enrollmentVersion = 0
 async function schoolCheck(action = null) {
   const version = ++enrollmentVersion
-  const staff = accountRole === 'reviewer'
-  const output = document.querySelector(staff ? '#school-queue' : '#enrollment-status')
+  const output = document.querySelector('#enrollment-status')
   const request = document.querySelector('#request-enrollment')
   request.hidden = true
   output.textContent = 'Checking availability…'
@@ -682,23 +471,6 @@ async function schoolCheck(action = null) {
         : 'Check unavailable. A complete private profile and approved photo review are required.'
       return
     }
-    if (staff) {
-      if (action?.action === 'inspect') return renderSchoolReview(output, data, action)
-      if (action) {
-        toast(data.status === 'verified' ? 'School check confirmed.' : 'Marked unconfirmed.')
-        return schoolCheck()
-      }
-      output.textContent = data.requests.length ? 'Compare each pending request with the authorized school source.' : 'No school checks pending.'
-      for (const item of data.requests) {
-        const button = document.createElement('button')
-        button.type = 'button'
-        button.className = 'mode-switch'
-        button.textContent = 'Check request ' + item.requestId.slice(0, 8)
-        button.addEventListener('click', () => schoolCheck({ action: 'inspect', uid: item.uid, requestId: item.requestId }))
-        output.append(button)
-      }
-      return
-    }
     const labels = {
       available: 'After photo approval, request a comparison of your name, birthday and school email with authorized school records.',
       pending: 'School check requested. A reviewer will check your age and enrollment.',
@@ -713,36 +485,6 @@ async function schoolCheck(action = null) {
   }
 }
 document.querySelector('#request-enrollment').addEventListener('click', () => schoolCheck({ action: 'request' }))
-
-document.querySelector('#refresh-school')?.addEventListener('click', () => schoolCheck())
-
-async function loadReviewerQueue() {
-  void schoolCheck()
-  authPanel.hidden = true
-  setupPanel.hidden = true
-  dailySevenPanel.hidden = true
-  reviewPanel.hidden = false
-  reviewStatus.textContent = 'Loading pending requests...'
-  document.title = 'kinda. · Identity review'
-  try {
-    const response = await fetch('/api/verification-review', {
-      headers: { Authorization: `Bearer ${idToken}` },
-      cache: 'no-store',
-    })
-    const body = await response.json().catch(() => ({}))
-    if (response.status === 401) {
-      clearSession('Your reviewer sign-in expired.')
-      return
-    }
-    if (!response.ok) {
-      reviewStatus.textContent = body.error || 'Could not load the review queue.'
-      return
-    }
-    renderReviewQueue(Array.isArray(body.requests) ? body.requests : [])
-  } catch {
-    reviewStatus.textContent = 'Could not reach the review queue.'
-  }
-}
 
 const views = document.querySelectorAll('.home-nav button')
 const reviewView = document.querySelector('#review-view')
@@ -785,7 +527,6 @@ async function showDailySeven(profile = currentProfile, view = 'pack') {
   currentProfile = profile
   setupPanel.hidden = true
   authPanel.hidden = true
-  reviewPanel.hidden = true
   dailySevenPanel.hidden = false
   disposeEditor?.()
   disposeEditor = editCard(editorHost, profile, saveCard, () => selectView('pack'))
@@ -961,15 +702,14 @@ accountForm?.addEventListener('submit', async event => {
       return
     }
 
+    if (body.role === 'reviewer') {
+      clearSession('Use the separate moderator site to review cases.')
+      return
+    }
     idToken = body.idToken
-    accountRole = body.role
     setupEmail.textContent = `Signed in as ${body.email}.`
     authPanel.hidden = true
-    if (accountRole === 'reviewer') {
-      await loadReviewerQueue()
-    } else {
-      await loadProfile()
-    }
+    await loadProfile()
   } catch {
     accountStatus.textContent = signingUp
       ? 'Could not reach the account service.'
@@ -1052,7 +792,6 @@ cancelVerification?.addEventListener('click', () => {
 
 signOut?.addEventListener('click', () => clearSession('Signed out. Sign in to continue.'))
 dailySignOut?.addEventListener('click', () => clearSession('Signed out. Sign in to continue.'))
-reviewSignOut?.addEventListener('click', () => clearSession('Signed out. Sign in to continue.'))
 
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('/service-worker.js', { scope: '/' }).catch(() => {
