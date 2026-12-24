@@ -137,6 +137,10 @@ function clearSession(message = '') {
   verificationStatus.textContent = ''
   reviewVersion++
   enrollmentVersion++
+  enrollmentScreenshot.value = ''
+  enrollmentConsent.checked = false
+  enrollmentUpload.hidden = true
+  updateEnrollmentSubmit()
   document.querySelector('#enrollment-status').textContent = ''
   verificationChallenge = null
   profileMode = 'setup'
@@ -487,6 +491,7 @@ async function schoolCheck(action = null) {
         reader.onerror = () => reject(new Error('Could not read screenshot.'))
         reader.readAsDataURL(file)
       })
+      if (version !== enrollmentVersion) return
       payload = { action: 'request', screenshot: { mime: file.type, data: String(dataUrl).split(',')[1] } }
     }
     const response = await fetch('/api/enrollment', {
