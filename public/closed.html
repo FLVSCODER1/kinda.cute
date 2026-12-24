@@ -36,6 +36,7 @@
         </form>
         <p id="account-status" class="footnote" role="status" aria-live="polite"></p>
         <button id="resend-verification" form="account-form" class="mode-switch" type="submit" hidden>Resend verification email</button>
+        <button id="recover-password" type="button" class="mode-switch">Forgot password?</button>
         <button id="account-mode" class="mode-switch" type="button">New here? Create an account</button>
       </section>
       <p id="profile-loading" role="status" hidden>Loading your account…</p>
@@ -159,6 +160,24 @@
                 <button type="button" id="withdraw">Withdraw pending reviews</button>
               </div>
             </details>
+            <details id="display-settings" name="settings-section">
+              <summary>
+                <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Zm0 0v18M15 6v12M18 8v8"/></svg>
+                <span>Appearance<small>Theme and motion on this device</small></span>
+              </summary>
+              <div class="setting-content">
+                <label for="theme-mode">Color theme</label>
+                <select id="theme-mode">
+                  <option value="auto">Use device setting</option>
+                  <option value="light">Light</option>
+                  <option value="dark">Dark</option>
+                </select>
+                <label class="switch-row"><input id="reduce-motion" type="checkbox"> Reduce motion</label>
+                <p>Device accessibility settings always take priority when they reduce motion.</p>
+                <button type="button" id="reset-display">Use device defaults</button>
+                <p id="display-status" role="status"></p>
+              </div>
+            </details>
             <details id="notifications-settings" name="settings-section">
               <summary>
                 <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 16h14l-2-4V9a5 5 0 0 0-10 0v3Z M10 19q2 3 4 0"/></svg>
@@ -192,20 +211,56 @@
                   <option value="privacy">Privacy concern</option>
                   <option value="appeal">Appeal a review</option>
                 </select>
+                <label for="help-topic">What happened?</label>
+                <select id="help-topic"></select>
+                <p id="help-urgent" hidden>If you are in immediate danger, do not wait for a response. Get to safety and contact emergency services or a trusted adult.</p>
+                <p>Each category keeps one current request. Choosing another topic updates that request.</p>
                 <button type="button" id="send-help">Send request</button>
                 <button type="button" id="check-help">Check requests</button>
                 <p>Reviewed means staff examined your request. Account deletion requires separate confirmation.</p>
                 <ul id="help-list"></ul>
               </div>
             </details>
+            <details id="security-settings" name="settings-section">
+              <summary>
+                <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 10V8a7 7 0 0 1 14 0v2M3 10h18v11H3zM12 14v3"/></svg>
+                <span>Account security<small>Download your data or sign out everywhere</small></span>
+              </summary>
+              <div class="setting-content">
+                <p>These actions require a sign-in within the last five minutes.</p>
+                <h2>Personal data</h2>
+                <p>Your JSON download includes your profile and photos, preferences, review status and requests. It excludes verification images, staff notes and credentials. Keep it off shared devices.</p>
+                <button id="export-account" type="button">Download my data</button>
+                <h2>Shared devices</h2>
+                <label for="idle-minutes">Sign out this tab after inactivity</label>
+                <select id="idle-minutes">
+                  <option value="5">5 minutes</option>
+                  <option value="15" selected>15 minutes</option>
+                  <option value="30">30 minutes</option>
+                </select>
+                <p id="idle-status" role="status">This device remembers the timeout. Sign-out clears unsaved changes.</p>
+                <h2>Sessions</h2>
+                <p>End sessions on this and other devices. Other tabs may still display previously loaded information until refreshed.</p>
+                <button id="revoke-sessions" type="button">Sign out everywhere</button>
+              </div>
+            </details>
             <details id="deletion-settings" name="settings-section">
               <summary>
                 <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 6h16 M9 6V3h6v3 M6 6l1 15h10l1-15 M10 10v7 M14 10v7"/></svg>
-                <span>Account deletion<small>Request removal of your account and data</small></span>
+                <span>Account deletion<small>Delete your account or ask staff for help</small></span>
               </summary>
               <div class="setting-content">
-                <p>Staff must confirm your request before removing your sign-in, profile, photos and preferences. Some audit logs and backups may remain under retention rules.</p>
-                <p>Sending a request does not immediately delete your account. Check its status here or in Privacy &amp; help.</p>
+                <h2>Delete permanently</h2>
+                <p>This removes your sign-in, profile, photos, preferences and primary review records. It cannot be undone. Operational logs and backups may remain under retention rules.</p>
+                <p>Sign in within the last five minutes. Active safety cases and certain stored files require staff review.</p>
+                <form id="erase-form" autocomplete="off">
+                  <label for="erase-confirm">Type DELETE to confirm</label>
+                  <input id="erase-confirm" required pattern="DELETE" maxlength="6" autocomplete="off" spellcheck="false">
+                  <button id="erase-account" type="submit" disabled>Delete my account permanently</button>
+                </form>
+                <hr>
+                <h2>Ask staff for help</h2>
+                <p>This option sends a request for staff review. It does not delete your account immediately.</p>
                 <p id="deletion-status"></p>
                 <button type="button" id="request-deletion">Request account deletion</button>
               </div>
@@ -220,6 +275,12 @@
       <span>kinda. · Allen High pilot</span>
       <span>Safety comes before launch.</span>
     </footer>
+    <dialog id="idle-warning" aria-labelledby="idle-title">
+      <h2 id="idle-title">Still here?</h2>
+      <p>For privacy, this tab will sign out in less than a minute. Unsaved changes will be cleared.</p>
+      <button type="button" class="closed" id="stay-active">Continue session</button>
+      <button type="button" class="mode-switch" id="exit-now">Sign out now</button>
+    </dialog>
     <p id="notice" role="status" aria-live="polite"></p>
     <template id="wrapper">
       <div class="scene">

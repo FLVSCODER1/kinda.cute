@@ -1,3 +1,4 @@
+import { ensureWritable } from './privacy-controls.mjs'
 import { createHash, randomUUID } from 'node:crypto'
 import { eligibility } from '../src/eligibility.mjs'
 import { currentFirebaseIdentity, isVerificationReviewer } from './firebase-identity.mjs'
@@ -111,6 +112,7 @@ export function enrollmentWorkflow({ auth, db, store, policy, clock = Date.now }
       if (!screenshot) return null
       return db.runTransaction(async tx => {
         const now = clock()
+        await ensureWritable(tx, db, uid)
         const requestRef = queue.doc(uid)
         const row = (await tx.get(requestRef)).data()
         const identity = (await tx.get(ref('identityVerificationRequests', uid))).data()
@@ -140,6 +142,7 @@ export function enrollmentWorkflow({ auth, db, store, policy, clock = Date.now }
     const account = await auth.getUser(subject)
     if (account.disabled || !account.emailVerified || !student(account.email)) return null
     return db.runTransaction(async tx => {
+      await ensureWritable(tx, db, subject)
       const row = (await tx.get(queue.doc(subject))).data()
       const profile = (await tx.get(ref('profiles', subject))).data()
       const identity = (await tx.get(ref('identityVerificationRequests', subject))).data()

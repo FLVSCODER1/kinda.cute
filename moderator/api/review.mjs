@@ -21,7 +21,7 @@ export function gateway(environment, request = fetch) {
     } else {
       if (!/^Bearer \S+$/.test(headers.authorization ?? '')) return fail(401)
       if (route === 'enrollment' && input && !['inspect', 'approve', 'decline'].includes(input.action)) return fail(400)
-      if (route === 'privacy' && input && !['escalated','reviewed'].includes(input.action)) return fail(400)
+      if (route === 'privacy' && input && !['escalated','reviewed','history','page'].includes(input.action)) return fail(400)
       upstream.Authorization = headers.authorization
     }
     try {

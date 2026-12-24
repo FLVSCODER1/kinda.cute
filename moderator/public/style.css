@@ -42,3 +42,15 @@ footer { margin-top:18px }
 :focus-visible { outline:3px solid #994a89; outline-offset:3px }
 article { overflow-wrap:anywhere }
 @media (max-width:440px) { nav button, footer button { flex:1 1 45% } }
+.audit-log { list-style:none; margin:0; padding:0 }
+.audit-log li { border-top:1px solid #eadeda; padding-top:12px }
+.audit-log small { display:block }
+article select { width:100%; max-width:100%; min-width:0 }
+@media (prefers-color-scheme:dark) {
+  body { background:#1d141c; color:#fff4e9; color-scheme:dark }
+  header, form, article, button, select, input { background:#30222d; border-color:#654553 }
+  p, small { color:#dfc6d0 }
+  strong { color:#ff91aa }
+  strong span { color:#fff4e9 }
+  :focus-visible { outline-color:#ffb2ce }
+}

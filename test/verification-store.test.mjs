@@ -146,3 +146,18 @@ test('private profile owns DOB and only a matching review can set photoVerified'
   assert.equal(rows.get('profiles/old').photoVerified, false)
   assert.equal(rows.get('accountSetup/old').birthDate, dob)
 })
+
+test('an interrupted preview write removes only unreferenced new photos', async () => {
+  for (const method of ['createProfile', 'saveProfile']) {
+    for (const live of ['old','new']) {
+      const removed = []
+      const provider = { upload: async () => 'new', remove: async id => removed.push(id) }
+      const store = createAccountStore({
+        collection: () => ({ doc: () => ({ get: async () => ({ data: () => ({ photoId: live }) }) }) }),
+        runTransaction: async () => { throw new Error('interrupted') },
+      }, () => provider)
+      await assert.rejects(store[method]('example', { photo: 'fixture' }, 1, 2), /interrupted/)
+      assert.deepEqual(removed, live === 'old' ? ['new'] : [])
+    }
+  }
+})

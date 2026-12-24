@@ -1,0 +1,112 @@
+// No production fallback. Run only against a disposable, loopback emulator.
+import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+import { Firestore } from 'firebase-admin/firestore'
+import { sweep } from './retention.mjs'
+import { privacyHandler } from '../api/privacy.mjs'
+import { createAccountStore } from '../server/firebase-admin.mjs'
+
+const host = '127.0.0.1:8818'
+const projectId = 'demo-kinda-privacy'
+assert.equal(process.env.FIRESTORE_EMULATOR_HOST, host)
+const db = new Firestore({ projectId, host, ssl: false })
+const store = createAccountStore(db)
+const prefix = randomUUID()
+const uid = prefix + '-student'
+const staff = prefix + '-staff'
+const revoked = new Set()
+const studentEmail = 'example@student.allenisd.org'
+const claimsFor = id => ({
+  uid: id, email: id === staff ? 'staff@example.invalid' : studentEmail,
+  verificationReviewer: id === staff, safetyReviewer: id === staff,
+  email_verified: true, auth_time: Math.floor(Date.now() / 1000),
+})
+const auth = {
+  verifyIdToken(token) {
+    assert.ok([uid,staff].includes(token))
+    return claimsFor(token)
+  },
+  getUser(id) {
+    return { email: claimsFor(id).email, emailVerified: true, customClaims: claimsFor(id) }
+  },
+  updateUser(id, settings) { assert.equal(id, uid); assert.equal(settings.disabled, true) },
+  revokeRefreshTokens(id) { revoked.add(id) },
+  deleteUser(id) { assert.equal(id, uid); assert.ok(revoked.has(id)) },
+}
+const handler = privacyHandler(() => ({ db, auth, store }))
+async function call(id, body, expected = 200) {
+  const response = {
+    setHeader() {}, status(code) { this.code = code; return this },
+    json(data) { this.data = data },
+  }
+  await handler({ method: body ? 'POST' : 'GET', body, headers: {
+    authorization: 'Bearer ' + id, host: 'test.invalid', origin: 'https://test.invalid',
+    'sec-fetch-site': 'same-origin', 'content-type': 'application/json',
+    'x-confirm-erasure': 'DELETE',
+  } }, response)
+  assert.equal(response.code, expected, JSON.stringify(response.data))
+  return response.data
+}
+try {
+  const profile = db.collection('profiles').doc(uid)
+  await profile.set({ displayName: 'Example', internal: 'excluded', birthDate: 1 })
+  const direct = await fetch('http://' + host + '/v1/projects/' + projectId +
+    '/databases/(default)/documents/profiles/' + uid)
+  assert.equal(direct.status, 403)
+  const evidence = db.collection('enrollmentReviews').doc(uid)
+  const chunk = evidence.collection('enrollmentReviewEvidence').doc('0')
+  await evidence.set({ status: 'pending' })
+  await chunk.set({ segment: 'fixture' })
+  assert.equal((await call(uid, { action: 'withdraw' })).withdrawn, 1)
+  assert.equal((await chunk.get()).exists, false)
+  await evidence.set({ status: 'pending', expiresAt: Date.now() - 1000 })
+  await chunk.set({ segment: 'expired-fixture' })
+  const dry = await sweep(db)
+  assert.ok(dry.enrollmentReviews.count >= 1)
+  assert.equal((await chunk.get()).exists, true)
+  await sweep(db, { apply: true })
+  assert.equal((await chunk.get()).exists, false)
+  const prefs = (await call(uid)).preferences
+  await call(uid, { preferences: { ...prefs, muteAll: true } })
+  assert.equal((await call(uid)).preferences.muteAll, true)
+  await call(uid, { kind: 'appeal', topic: 'Photo decision' })
+  const queue = await call(staff)
+  const item = queue.requests.find(row => row.uid === uid)
+  assert.ok(item)
+  const decision = { id: item.id, action: 'reviewed', version: item.version, reply: 'unchanged' }
+  await call(staff, decision)
+  await call(staff, decision, 409)
+  assert.match((await call(uid)).requests[0].reply, /original decision/)
+  // Exercise Firestore's actual cursor semantics with a full page and overflow.
+  const extra = Array.from({ length: 103 }, (_, i) => db.collection('privacyCases').doc(prefix + '-' + i))
+  const populate = db.batch()
+  for (const ref of extra) populate.set(ref, {
+    owner: uid, kind: 'support', state: 'open', created: Date.now(), version: randomUUID(),
+  })
+  await populate.commit()
+  try {
+    const first = await call(staff)
+    assert.equal(first.requests.length, 100)
+    assert.ok(first.next)
+    const second = await call(staff, { action: 'page', after: first.next })
+    const all = new Set([...first.requests, ...second.requests].map(item => item.id))
+    for (const ref of extra) assert.ok(all.has(ref.id))
+  } finally {
+    const clear = db.batch()
+    for (const ref of extra) clear.delete(ref)
+    await clear.commit()
+  }
+  const history = await call(staff, { action: 'history' })
+  assert.ok(history.entries.some(row => row.actor === staff && row.action === 'reviewed'))
+  assert.ok(!JSON.stringify(history).includes(uid))
+  const { account } = await call(uid, { action: 'export' })
+  assert.equal(account.profile.displayName, 'Example')
+  assert.equal(account.profile.internal, undefined)
+  assert.equal((await call(uid, { action: 'erase' })).status, 'deleted')
+  assert.equal((await profile.get()).exists, false)
+  await assert.rejects(store.createProfile(uid, { displayName: 'Late' }, 1, Date.now()), /Account closed/)
+  assert.equal((await profile.get()).exists, false)
+  console.log('Emulator passed · rules, retention, withdrawal, preferences, pagination, ticket, stale decision, audit, export, deletion and late write')
+} finally {
+  await db.terminate()
+}

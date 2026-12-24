@@ -64,7 +64,10 @@ export async function build(destination, environment) {
   }
   // Shadow roots isolate original card styles from account setup and review.
   const css = await readFile(resolve(root, 'public/app.css'), 'utf8')
-  await writeFile(resolve(destination, 'cards.css'), css.replaceAll(':root', ':host') + `
+  await writeFile(resolve(destination, 'cards.css'), css.replaceAll(':root.dark', ':host(.dark)').replaceAll(':root', ':host') + `
+    :host(.reduce-motion) *, :host(.reduce-motion) *::before, :host(.reduce-motion) *::after {
+      animation:none !important; transition:none !important; scroll-behavior:auto !important;
+    }
     [hidden] { display: none !important; }
     .card img { max-width: 86%; max-height: 68%; object-fit: cover; }
     article.profile { max-width: 440px; width: 100%; overflow-wrap: anywhere; padding: 20px; }

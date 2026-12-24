@@ -1,6 +1,6 @@
 import { emergencyPaused } from '../server/emergency.mjs'
 import { getFirebaseAccountService } from '../server/firebase-admin.mjs'
-import { consumeResendRateLimit, consumeSigninRateLimit } from '../server/account-rate-limit.mjs'
+import { consumeRecoveryRateLimit, consumeResendRateLimit, consumeSigninRateLimit } from '../server/account-rate-limit.mjs'
 import {
   currentFirebaseIdentity,
   FirebaseIdentityError,
@@ -56,6 +56,34 @@ export function createSessionHandler({
     if (Buffer.byteLength(JSON.stringify(req.body), 'utf8') > 4096) {
       return reply(res, 413, { error: 'Sign-in data is too large.' })
     }
+    if (req.body.action === 'recover') {
+      if (Object.keys(req.body).sort().join() !== 'action,email' || typeof req.body.email !== 'string') {
+        return reply(res, 400, { error: 'Enter your school email.' })
+      }
+      const email = req.body.email.trim().toLowerCase()
+      if (!/^[^@\s]{1,64}@student\.allenisd\.org$/u.test(email)) {
+        return reply(res, 400, { error: 'Enter your student.allenisd.org email.' })
+      }
+      const key = process.env.FIREBASE_WEB_API_KEY
+      const unavailable = () => reply(res, 503, { error: 'Password recovery is temporarily unavailable.' })
+      if (!key) return unavailable()
+      try {
+        const store = getRateLimitStore()
+        const stamp = now()
+        if (await store.consumeRateLimit('recovery-global', stamp, 30, 60000) &&
+            await consumeRecoveryRateLimit(store, email, getRateLimitSecret(), stamp)) {
+          const response = await fetchRequest(
+            'https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=' + encodeURIComponent(key),
+            { method: 'POST', redirect: 'error', signal: AbortSignal.timeout(10000),
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ requestType: 'PASSWORD_RESET', email }) })
+          if (response.status >= 500) return unavailable()
+        }
+        return reply(res, 202, { status: 'received' })
+      } catch {
+        return unavailable()
+      }
+    }
     const resend = req.body.action === 'resendVerification'
     if (Object.keys(req.body).some(key => key !== 'email' && key !== 'password' && !(resend && key === 'action'))) {
       return reply(res, 400, { error: 'Sign-in data contains unsupported fields.' })
@@ -84,7 +112,7 @@ export function createSessionHandler({
       )
       if (!allowed) return reply(res, 429, { error: 'Too many sign-in attempts. Try again later.' })
     } catch (error) {
-      console.error('Sign-in rate-limit check failed.', error)
+      console.error('Sign-in rate-limit check failed.')
       return reply(res, 503, { error: 'Sign-in is temporarily unavailable.' })
     }
 

@@ -3,6 +3,7 @@ import { preview, call } from './client.mjs'
 const $ = selector => document.querySelector(selector)
 const login = $('#login'), work = $('#work'), status = $('#status')
 const tabs = [...document.querySelectorAll('[data-type]')]
+let nextPage = null
 let token, photo, timeout, idle, generation = 0, type = 'photo', pending = []
 function node(tag, text = '') {
   const el = document.createElement(tag)
@@ -25,6 +26,7 @@ function reset(message = '') {
 }
 function signOut(message = '') {
   token = null
+  nextPage = null
   pending = []
   clearTimeout(idle)
   reset(message)
@@ -71,13 +73,37 @@ function failure(id, error) {
   reset(error.status === 403 ? 'Access denied or case expired. Refresh the queue.' :
     'Could not complete the request. Refresh to check the latest status.')
 }
-async function refresh(message = '') {
+function showHistory(entries) {
+  if (!entries.length) return reset('No recent audit events.')
+  reset()
+  const card = node('article')
+  const heading = node('h1', 'Recent review activity')
+  heading.tabIndex = -1
+  card.append(heading, node('p', 'Latest events from the past 90 days. An attempt does not confirm a decision.'))
+  const list = node('ol')
+  list.className = 'audit-log'
+  for (const entry of entries) {
+    const row = node('li')
+    row.append(node('b', entry.action), node('small', new Date(entry.at).toLocaleString()),
+      node('p', 'Staff ID · ' + entry.actor))
+    list.append(row)
+  }
+  card.append(list)
+  work.append(card)
+  heading.focus()
+  timeout = setTimeout(() => reset('History closed for privacy. Refresh to reopen.'), 300000)
+}
+async function refresh(message = '', after = null) {
   const id = reset('Loading queue…')
   pending = []
   for (const tab of tabs) tab.setAttribute('aria-pressed', String(type === tab.dataset.type))
   try {
-    const data = await call(type, null, token)
+    const data = type === 'history'
+      ? await call('privacy', { action: 'history' }, token)
+      : await call(type, after ? { action: 'page', after } : null, token)
     if (id !== generation) return
+    if (type === 'history') return showHistory(data.entries)
+    nextPage = data.next || null
     pending = data.requests
     show(0, message)
   } catch (error) {
@@ -93,12 +119,24 @@ function showHelp(item, index, card) {
   card.append(heading, node('p', 'Account ID · ' + item.uid),
     node('p', 'Received ' + new Date(item.created).toLocaleString()),
     node('p', 'Escalation flags this case here. Follow your incident procedure separately. Marking reviewed does not erase an account or change a verification decision.'))
+  if (item.topic) card.append(node('p', 'Topic · ' + item.topic))
+  const reply = node('select')
+  reply.setAttribute('aria-label', 'Response when marking reviewed')
+  reply.add(new Option('Review completed', 'reviewed'))
+  reply.add(new Option('More information needed via school office', 'followup'))
+  if (item.kind === 'appeal') {
+    reply.add(new Option('Original decision stands', 'unchanged'))
+    reply.add(new Option('Another review requested', 'recheck'))
+  }
+  if (item.kind === 'safety') reply.add(new Option('Safety follow-up advice', 'safety'))
+  card.append(node('p', 'Response visible to the requester when reviewed'), reply)
   const actions = node('footer')
   async function record(action) {
     if (!confirm(action === 'reviewed' ? 'Finish review and remove from this queue?' : 'Flag for escalation?')) return
     const id = reset('Saving…')
     try {
-      const data = await call('privacy', { action, id: item.id, version: item.version }, token)
+      const data = await call('privacy', { action, id: item.id, version: item.version,
+        ...(action === 'reviewed' ? { reply: reply.value } : {}) }, token)
       if (id !== generation) return
       if (data.status !== action) throw new Error()
       refresh('Status saved.')
@@ -107,6 +145,7 @@ function showHelp(item, index, card) {
   if (item.state === 'open') actions.append(button('Escalate', () => record('escalated')))
   actions.append(button('Mark reviewed', () => record('reviewed')))
   if (pending.length > 1) actions.append(button('Next request', () => show((index + 1) % pending.length)))
+  if (nextPage) actions.append(button('Next batch', () => refresh('', nextPage)))
   card.append(actions)
   work.append(card)
   heading.tabIndex = -1
@@ -118,6 +157,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden && !login.hidden) login.reset()
   if (document.hidden && !$('#queue').hidden) {
     pending = []
+    nextPage = null
     reset('Case hidden for privacy. Refresh to reopen.')
   }
 })

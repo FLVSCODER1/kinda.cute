@@ -315,3 +315,31 @@ test('sign-in errors do not reveal whether an email exists', async t => {
   assert.equal(response.statusCode, 401)
   assert.equal(response.body.error, 'Email or password is incorrect.')
 })
+
+test('password recovery limits attempts and never returns account existence or reset links', async t => {
+  const previous = process.env.FIREBASE_WEB_API_KEY
+  t.after(() => {
+    if (previous === undefined) delete process.env.FIREBASE_WEB_API_KEY
+    else process.env.FIREBASE_WEB_API_KEY = previous
+  })
+  process.env.FIREBASE_WEB_API_KEY = 'fixture'
+  const headers = { 'content-type': 'application/json' }
+  const body = { action: 'recover', email: 'SAMPLE@student.allenisd.org' }
+  let calls = 0
+  for (const status of [200, 400, 429, 503]) {
+    const handler = createHandler({ fetchRequest: async (url, input) => {
+      calls++
+      assert.match(url, /sendOobCode/)
+      assert.deepEqual(JSON.parse(input.body), { requestType: 'PASSWORD_RESET', email: body.email.toLowerCase() })
+      return { status }
+    } })
+    const result = await request(handler, { headers, body })
+    assert.equal(result.statusCode, status === 503 ? 503 : 202)
+    if (status !== 503) assert.deepEqual(result.body, { status: 'received' })
+  }
+  const deny = createHandler({ allowed: false, fetchRequest: () => calls++ })
+  assert.equal((await request(deny, { headers, body })).statusCode, 202)
+  assert.equal((await request(deny, { headers, body: { ...body, password: 'example' } })).statusCode, 400)
+  assert.equal((await request(deny, { headers, body: { ...body, email: 'a@example.invalid' } })).statusCode, 400)
+  assert.equal(calls, 4)
+})
