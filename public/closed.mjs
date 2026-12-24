@@ -155,6 +155,18 @@ document.querySelector('#revoke-sessions').onclick = () => {
   if (confirm('Sign out on all devices, including this one?')) void privacyRequest({ action: 'signout-all' })
 }
 const verificationSection = document.querySelector('#verification-settings')
+function reflectPause(until) {
+  const active = Number.isSafeInteger(until) && until > Date.now()
+  document.querySelector('#pause-status').textContent = active
+    ? 'Paused until ' + new Date(until).toLocaleString() : ''
+  document.querySelector('#pause-changes').hidden = active
+  document.querySelector('#resume-changes').hidden = !active
+}
+for (const action of ['pause-changes', 'resume-changes']) {
+  document.getElementById(action).onclick = () => {
+    if (confirm(document.getElementById(action).textContent + '?')) void privacyRequest({ action })
+  }
+}
 const deletionStatus = document.querySelector('#deletion-status')
 const deletionButton = document.querySelector('#request-deletion')
 for (const section of privacyPanel.querySelectorAll('details')) {
@@ -167,7 +179,7 @@ for (const section of privacyPanel.querySelectorAll('details')) {
   section.addEventListener('toggle', () => {
     if (section.id === 'deletion-settings' && !section.open) resetErase()
     if (!section.open || !idToken) return
-    if (['security-settings','display-settings'].includes(section.id)) return
+    if (section.id === 'display-settings') return
     section.querySelector('.setting-content').append(helpStatus)
     if (!privacyBusy) helpStatus.textContent = ''
     if (section === verificationSection) refreshReview()
@@ -186,6 +198,23 @@ let currentProfile = null
 let verificationChallenge = null
 const MAX_PROFILE_PHOTO_LENGTH = 700 * 1024
 
+const privacyNotice = document.querySelector('#privacy-notice')
+const acknowledgement = document.querySelector('#privacy-ack')
+for (const opener of document.querySelectorAll('[data-privacy]')) {
+  opener.onclick = () => {
+    privacyNotice.showModal()
+    privacyNotice.scrollTop = 0
+  }
+}
+document.querySelector('#close-notice').onclick = () => privacyNotice.close()
+const offlineBanner = document.querySelector('#offline-banner')
+function updateConnection() {
+  offlineBanner.hidden = navigator.onLine
+  if (!navigator.onLine) resetErase()
+}
+window.addEventListener('online', updateConnection)
+window.addEventListener('offline', updateConnection)
+updateConnection()
 const recover = document.querySelector('#recover-password')
 recover.onclick = async () => {
   const field = accountForm.elements.email
@@ -215,6 +244,9 @@ function setAuthMode(mode) {
   recover.hidden = mode !== 'signin'
   authMode = mode
   const signingUp = mode === 'signup'
+  document.querySelector('#signup-notice').hidden = !signingUp
+  acknowledgement.required = signingUp
+  acknowledgement.checked = false
   authDescription.textContent = signingUp
     ? 'Create an account with your verified Allen ISD student email.'
     : 'Sign in with your verified student account.'
@@ -295,6 +327,7 @@ function clearSession(message = '') {
   clearTimeout(idleTimer)
   idleDeadline = 0
   if (idleDialog.open) idleDialog.close()
+  if (privacyNotice.open) privacyNotice.close()
   sessionVersion++
   privacyBusy = false
   enrollmentBusy = false
@@ -302,6 +335,7 @@ function clearSession(message = '') {
   alerts.hidden = true
   alerts.reset()
   privacyPanel.hidden = true
+  reflectPause(null)
   deletionStatus.textContent = ''
   deletionButton.hidden = false
   for (const section of privacyPanel.querySelectorAll('details')) section.open = false
@@ -714,6 +748,10 @@ async function schoolCheck(action = null) {
     if (version !== enrollmentVersion) return
     if (response.status === 401) return clearSession('Please sign in again.')
     if (!response.ok) {
+      if (response.status === 423) {
+        output.textContent = 'Uploads are paused. Open Account security to manage the pause.'
+        return
+      }
       output.textContent = data.status === 'unavailable'
         ? 'School verification is not configured yet. Please contact the school team.'
         : 'Could not submit or check your request. Confirm your identity review is approved and try again.'
@@ -738,8 +776,9 @@ async function schoolCheck(action = null) {
     updateEnrollmentSubmit()
   } catch {
     if (version === enrollmentVersion) {
-      output.textContent = 'Unable to reach the school verification service. Your selected screenshot has not been confirmed as submitted.'
-      enrollmentUpload.hidden = false
+      output.textContent = action ? 'Unable to confirm submission. Refresh status before trying again.'
+        : 'Unable to check school verification. Refresh status to try again.'
+      enrollmentUpload.hidden = true
       updateEnrollmentSubmit()
     }
   } finally {
@@ -762,7 +801,10 @@ function refreshReview() {
 }
 
 function selectView(view) {
-  if (view !== 'settings') resetErase()
+  if (view !== 'settings') {
+    resetErase()
+    for (const section of privacyPanel.querySelectorAll('details')) section.open = false
+  }
   dailySevenPanel.dataset.view = view
   document.querySelector('#daily-seven-title').hidden = view !== 'settings'
   for (const button of views) {
@@ -1083,6 +1125,10 @@ if ('serviceWorker' in navigator) {
 window.addEventListener('pagehide', () => clearSession())
 async function privacyRequest(input) {
   if (!idToken || privacyBusy) return
+  if (!navigator.onLine) {
+    helpStatus.textContent = 'Offline. Reconnect and try again. Nothing was sent.'
+    return
+  }
   privacyBusy = true
   const epoch = sessionVersion
   const buttons = privacyPanel.querySelectorAll('details:not(#verification-settings) button, #withdraw')
@@ -1103,11 +1149,22 @@ async function privacyRequest(input) {
     const data = await response.json()
     if (epoch !== sessionVersion) return
     if (response.status === 401) return clearSession('Sign in again to continue.')
+    if (response.status === 429 || data.status === 'paused') {
+      helpStatus.textContent = response.status === 429
+        ? 'Too many requests. Wait a minute and try again.' : 'The service is paused. Try again later.'
+      return
+    }
     if (response.status === 403 && data.status === 'reauthenticate') {
       helpStatus.textContent = 'For your privacy, sign out and sign in again before retrying this action.'
       return
     }
     if (!response.ok) throw new Error()
+    if (Object.hasOwn(data, 'pausedUntil')) reflectPause(data.pausedUntil)
+    if (['pause-changes','resume-changes'].includes(input?.action)) {
+      if (!Object.hasOwn(data, 'pausedUntil')) throw new Error()
+      helpStatus.textContent = data.pausedUntil ? 'Changes paused.' : 'Changes resumed.'
+      return
+    }
     if (input?.action === 'export') {
       if (!data.account?.email) throw new Error()
       const url = URL.createObjectURL(new Blob([JSON.stringify(data.account, null, 2)], { type: 'application/json' }))
@@ -1155,6 +1212,15 @@ async function privacyRequest(input) {
           const reply = document.createElement('p')
           reply.textContent = row.reply
           item.append(reply)
+        }
+        if (row.events?.length) {
+          const events = document.createElement('ol')
+          for (const change of row.events) {
+            const line = document.createElement('li')
+            line.textContent = change.action + ' · ' + new Date(change.at).toLocaleString()
+            events.append(line)
+          }
+          item.append(events)
         }
         helpList.append(item)
       }

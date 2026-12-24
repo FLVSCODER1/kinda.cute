@@ -1,3 +1,4 @@
+import { assignment, appendEvent, timeline, updateCase, validDecision } from '../server/case-management.mjs'
 import { emergencyPaused } from '../server/emergency.mjs'
 import { notificationPreferences } from '../server/notifications.mjs'
 import { randomUUID } from 'node:crypto'
@@ -11,14 +12,6 @@ const topics = {
   privacy: ['Exposed information', 'Data correction', 'Stored evidence', 'Other privacy concern'],
   support: ['Account access', 'Technical issue', 'Other support'],
 }
-const replyLabels = {
-  reviewed: 'Staff finished reviewing this request.',
-  unchanged: 'Staff reviewed your appeal and the original decision stands.',
-  recheck: 'Staff requested another review. Check Verification for updates.',
-  followup: 'Staff need more information. Please contact your school office through an official channel.',
-  safety: 'Staff reviewed the concern. If you are still at risk, please contact a trusted adult now.',
-}
-const labels = ['escalated', 'reviewed']
 const safeId = value => typeof value === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(value)
 const day = 86400000
 
@@ -76,6 +69,20 @@ export function privacyHandler(getService = async () =>
       const record = (action, id) => ({ actor: uid, action, id, at: now, expiresAt: new Date(now + 90 * day) })
       const fields = Object.keys(input || {}).sort().join(',')
       if (staff) {
+        if (fields === 'action' && input.action === 'maintenance') {
+          const report = (await db.collection('maintenance').doc('retention').get()).data()
+          const pending = await db.collection('accountClosures').where('state', '==', 'erasing').limit(101).get()
+          const stalled = pending.docs.filter(doc => {
+            const started = doc.data().started
+            return !Number.isSafeInteger(started) || now - started >= 900000
+          }).length
+          const closures = { stalled, capped: pending.docs.length === 101 }
+          await audit.add(record('maintenance-read', null))
+          if (!report) return send({ state: 'unknown', closures })
+          const { state, mode, started, finished, records, fullBatch } = report
+          const stale = state === 'running' ? now - started > 300000 : now - finished > 36 * 3600000
+          return send({ state, mode, started, finished, records, fullBatch, stale, closures })
+        }
         if (fields === 'action' && input.action === 'history') {
           const result = await audit.orderBy('at', 'desc').limit(100).get()
           const entries = result.docs.flatMap(doc => {
@@ -86,41 +93,30 @@ export function privacyHandler(getService = async () =>
           await audit.add(record('history-read', null))
           return send({ entries })
         }
-        if (!input || (fields === 'action,after' && input.action === 'page')) {
-          let query = cases.where('state', 'in', ['open','escalated'])
-          if (input) {
+        if (!input || (fields === 'action,after' && input.action === 'page') ||
+            (['action','action,after'].includes(fields) && input.action === 'resolved')) {
+          const closed = input?.action === 'resolved'
+          let query = cases.where('state', 'in', closed ? ['reviewed'] : ['open','escalated'])
+          if (input && fields === 'action,after') {
             if (typeof input.after !== 'string' || !/^[\w-]{1,145}$/.test(input.after)) return fail(400)
             const cursor = await cases.doc(input.after).get()
             if (!cursor.exists) return fail(409)
             query = query.startAfter(cursor)
           }
           const rows = await query.limit(101).get()
-          const requests = rows.docs.slice(0, 100).map(doc => {
+          const requests = rows.docs.slice(0, 100).flatMap(doc => {
             const { owner, version, ...row } = doc.data()
-            return { uid: owner, ...publicCase(row), version, id: doc.id }
+            if (closed && !(row.updated > now - 30 * day)) return []
+            return [{ uid: owner, ...publicCase(row), version, id: doc.id,
+              ...(row.dangerReported === true ? { dangerReported: true } : {}),
+              assignment: assignment(row, uid, now), events: timeline(row, now) }]
           }).sort((a,b) => Number(b.kind === 'safety') - Number(a.kind === 'safety') || a.created - b.created)
-          await audit.add(record('privacy-list', null))
+          await audit.add(record(closed ? 'resolved-list' : 'privacy-list', null))
           return send({ requests, next: rows.docs.length > 100 ? rows.docs[99].id : null })
         }
-        const withReply = fields === 'action,id,reply,version' && input.action === 'reviewed' &&
-          typeof input.reply === 'string' && Object.hasOwn(replyLabels, input.reply)
-        if ((!withReply && fields !== 'action,id,version') || typeof input.id !== 'string' || !/^[A-Za-z0-9_-]{1,145}$/.test(input.id) || !safeId(input.version) ||
-            !labels.includes(input.action)) return fail(400)
+        if (!validDecision(input)) return fail(400)
         const ref = cases.doc(input.id)
-        const ok = await db.runTransaction(async tx => {
-          const row = (await tx.get(ref)).data()
-          if (!row || row.version !== input.version || !['open','escalated'].includes(row.state) ||
-              row.state === input.action || row.owner === uid) return false
-          if (input.reply === 'unchanged' && row.kind !== 'appeal') return false
-          if (input.reply === 'safety' && row.kind !== 'safety') return false
-          if (input.reply === 'recheck' && row.kind !== 'appeal') return false
-          const reply = input.action === 'escalated'
-            ? 'Staff flagged your request for further review.' : replyLabels[input.reply || 'reviewed']
-          tx.update(ref, { reply, state: input.action, version: randomUUID(), updated: now,
-            ...(input.action === 'reviewed' ? { expiresAt: new Date(now + 30 * day) } : {}) })
-          tx.set(audit.doc(), record(input.action, input.id))
-          return true
-        })
+        const ok = await updateCase({ db, ref, input, uid, now, audit, record })
         return ok ? send({ status: input.action }) : fail(409)
       }
       if (fields === 'action' && ['export', 'signout-all', 'erase'].includes(input.action)) {
@@ -134,6 +130,22 @@ export function privacyHandler(getService = async () =>
             h['x-confirm-erasure'] !== 'DELETE') return fail(403)
         const status = await eraseOwnAccount({ db, auth }, actor, now)
         return send({ status })
+      }
+      const pause = db.collection('changePauses').doc(uid)
+      if (fields === 'action' && ['pause-changes','resume-changes'].includes(input.action)) {
+        if (!recentlyAuthenticated(claims, now)) return res.status(403).json({ status: 'reauthenticate' })
+        const until = await db.runTransaction(async tx => {
+          await ensureWritable(tx, db, uid)
+          const current = (await tx.get(pause)).data()
+          if (input.action === 'resume-changes') {
+            tx.delete(pause)
+            return null
+          }
+          if (current?.until > now) return current.until
+          tx.set(pause, { until: now + day, expiresAt: new Date(now + day) })
+          return now + day
+        })
+        return send({ pausedUntil: until })
       }
       if (fields === 'preferences') {
         const prefs = input.preferences
@@ -150,12 +162,13 @@ export function privacyHandler(getService = async () =>
       }
       const own = kind => cases.doc(uid + '-' + kind)
       if (!input) {
-        const [settings, ...rows] = await db.getAll(db.collection('notificationSettings').doc(uid), ...kinds.map(own))
+        const [settings, hold, ...rows] = await db.getAll(db.collection('notificationSettings').doc(uid), pause, ...kinds.map(own))
         const preferences = notificationPreferences(settings.data())
-        return send({ preferences, requests: rows.flatMap(doc => {
+        const until = hold.data()?.until
+        return send({ preferences, pausedUntil: until > now ? until : null, requests: rows.flatMap(doc => {
           const row = doc.data()
           return row?.owner === uid && (!row.expiresAt || row.updated + 30 * day > now)
-            ? [publicCase(row)] : []
+            ? [{ ...publicCase(row), events: timeline(row, now) }] : []
         }) })
       }
       if (fields === 'action' && input.action === 'withdraw') {
@@ -170,13 +183,16 @@ export function privacyHandler(getService = async () =>
         if (row && row.state !== 'reviewed') {
           if (input.topic && row.topic !== input.topic) {
             tx.update(ref, { topic: input.topic, updated: now, version: randomUUID(),
-              ...(input.kind === 'safety' ? { state: 'escalated' } : {}) })
+              assignee: null, leaseUntil: 0, reply: null, events: appendEvent(row, 'updated', now),
+              ...(input.kind === 'safety' ? { state: 'escalated',
+                dangerReported: row.dangerReported === true || row.topic === 'Threat or immediate danger' } : {}) })
             return input.kind === 'safety' ? 'escalated' : row.state
           }
           return row.state
         }
         const state = input.topic === 'Threat or immediate danger' ? 'escalated' : 'open'
         tx.set(ref, { owner: uid, kind: input.kind, state, created: now, version: randomUUID(),
+          events: appendEvent(row, state === 'escalated' ? 'escalated' : 'opened', now),
           ...(input.topic ? { topic: input.topic } : {}) })
         return state
       })

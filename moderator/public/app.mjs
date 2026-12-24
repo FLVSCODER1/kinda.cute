@@ -69,10 +69,18 @@ function start() {
 }
 function failure(id, error) {
   if (generation !== id) return
+  if (error.status === 409) return reset('The case changed, is assigned elsewhere or needs an independent reviewer. Refresh the queue.')
   if (error.status === 401) return signOut('Session expired. Sign in again.')
   reset(error.status === 403 ? 'Access denied or case expired. Refresh the queue.' :
     'Could not complete the request. Refresh to check the latest status.')
 }
+function selectFilter(name, options) {
+  const control = node('select')
+  control.setAttribute('aria-label', name)
+  for (const [value, label] of options) control.add(new Option(label, value))
+  return control
+}
+
 function showHistory(entries) {
   if (!entries.length) return reset('No recent audit events.')
   reset()
@@ -80,6 +88,20 @@ function showHistory(entries) {
   const heading = node('h1', 'Recent review activity')
   heading.tabIndex = -1
   card.append(heading, node('p', 'Latest events from the past 90 days. An attempt does not confirm a decision.'))
+  const filters = node('div')
+  filters.className = 'filters'
+  const search = node('input')
+  search.type = 'search'
+  search.autocomplete = 'off'
+  search.placeholder = 'Staff ID or action'
+  search.setAttribute('aria-label', 'Search recent events')
+  const actions = selectFilter('Filter by action', [['','All actions'],
+    ...[...new Set(entries.map(entry => entry.action))].sort().map(action => [action, action])])
+  const period = selectFilter('Time range', [['90','90 days'],['7','Last 7 days'],['1','Last 24 hours']])
+  const counts = node('p')
+  counts.setAttribute('role','status')
+  filters.append(search, actions, period)
+  card.append(filters, counts)
   const list = node('ol')
   list.className = 'audit-log'
   for (const entry of entries) {
@@ -88,23 +110,69 @@ function showHistory(entries) {
       node('p', 'Staff ID · ' + entry.actor))
     list.append(row)
   }
+  function filter() {
+    const term = search.value.trim().toLowerCase()
+    let count = 0
+    entries.forEach((entry, index) => {
+      const match = (entry.action + ' ' + entry.actor).toLowerCase().includes(term) &&
+        (!actions.value || entry.action === actions.value) && entry.at >= Date.now() - Number(period.value) * 86400000
+      list.children[index].hidden = !match
+      if (match) count++
+    })
+    counts.textContent = count + ' of ' + entries.length + ' recent events'
+  }
+  search.oninput = actions.onchange = period.onchange = filter
+  filter()
   card.append(list)
   work.append(card)
   heading.focus()
   timeout = setTimeout(() => reset('History closed for privacy. Refresh to reopen.'), 300000)
+}
+function showMaintenance(data) {
+  reset()
+  const card = node('article')
+  const title = node('h1', 'Retention status')
+  title.tabIndex = -1
+  card.append(title)
+  if (data.closures?.stalled) card.append(node('p', 'Check account recovery. ' + data.closures.stalled + ' deletions have waited at least 15 minutes or lack a start time.'))
+  if (data.closures?.capped) card.append(node('p', 'Only the first 101 pending deletions were checked.'))
+  if (data.state === 'unknown') {
+    card.append(node('p', 'No scheduled run recorded. Ask an administrator to check scheduling and permissions.'))
+  } else {
+    const applied = data.mode === 'apply'
+    card.append(node('h2', (applied ? 'Cleanup' : 'Dry run') + ' · ' + data.state),
+      node('p', 'Started ' + new Date(data.started).toLocaleString()))
+    if (data.finished) card.append(node('p', 'Finished ' + new Date(data.finished).toLocaleString()))
+    if (data.state === 'complete') {
+      card.append(node('p', data.records + (applied ? ' expired records removed.' : ' expired records identified. No records removed.')))
+    }
+    if (data.fullBatch) card.append(node('p', 'At least one batch reached its limit. More records may remain.'))
+    if (data.stale || data.state === 'incomplete') card.append(node('p', 'Needs attention. Ask an administrator to check the latest job before retrying.'))
+  }
+  work.append(card)
+  title.focus()
+  timeout = setTimeout(closePrivateView, 300000)
 }
 async function refresh(message = '', after = null) {
   const id = reset('Loading queue…')
   pending = []
   for (const tab of tabs) tab.setAttribute('aria-pressed', String(type === tab.dataset.type))
   try {
+    if (type === 'maintenance') {
+      const data = await call('privacy', { action: 'maintenance' }, token)
+      if (id === generation) showMaintenance(data)
+      return
+    }
     const data = type === 'history'
       ? await call('privacy', { action: 'history' }, token)
-      : await call(type, after ? { action: 'page', after } : null, token)
+      : type === 'resolved'
+        ? await call('privacy', { action: 'resolved', ...(after ? { after } : {}) }, token)
+        : await call(type, after ? { action: 'page', after } : null, token)
     if (id !== generation) return
     if (type === 'history') return showHistory(data.entries)
     nextPage = data.next || null
     pending = data.requests
+    if (type === 'privacy' || type === 'resolved') return showQueue(message)
     show(0, message)
   } catch (error) {
     if (id === generation && error.status === 503 && type === 'school') {
@@ -114,12 +182,76 @@ async function refresh(message = '', after = null) {
 }
 for (const tab of tabs) tab.onclick = () => { type = tab.dataset.type; refresh() }
 $('#refresh').onclick = () => refresh()
+function closePrivateView() {
+  pending = []
+  nextPage = null
+  reset('Case closed for privacy. Refresh to reopen.')
+}
+function showQueue(message = '') {
+  reset(message)
+  if (!pending.length && !nextPage) return reset(message + (type === 'resolved' ? ' No recent resolutions.' : ' No pending requests.'))
+  const card = node('article')
+  const heading = node('h1', type === 'resolved' ? 'Recent resolutions' : 'Safety & help')
+  heading.tabIndex = -1
+  const filters = node('div')
+  filters.className = 'filters'
+  const category = selectFilter('Category', [['','All categories'],
+    ...['safety','privacy','support','deletion','appeal'].map(kind => [kind, kind])])
+  const state = selectFilter('Case status', [['','All requests'],['escalated','Escalated'],['mine','Assigned to me'],['available','Unassigned']])
+  filters.append(category)
+  if (type !== 'resolved') filters.append(state)
+  const rows = node('div')
+  rows.className = 'case-list'
+  const summary = node('p')
+  summary.setAttribute('role', 'status')
+  function filter() {
+    rows.replaceChildren()
+    let count = 0
+    pending.forEach((item, index) => {
+      if (category.value && category.value !== item.kind) return
+      if (state.value && ![item.assignment, item.state].includes(state.value)) return
+      const row = button('', () => show(index))
+      row.append(node('b', item.dangerReported ? 'Danger reported · ' + item.topic : item.topic || item.kind), node('small',
+        item.state + ' · ' + new Date(item.updated || item.created).toLocaleString()))
+      if (type !== 'resolved') row.append(node('span', item.assignment === 'mine' ? 'Mine' :
+        item.assignment === 'busy' ? 'Assigned' : 'Available'))
+      if (item.state === 'escalated') row.className = 'urgent'
+      rows.append(row)
+      count++
+    })
+    summary.textContent = count + ' of ' + pending.length + ' in this batch'
+  }
+  category.onchange = state.onchange = filter
+  filter()
+  card.append(heading, filters, summary, rows)
+  if (nextPage) card.append(button('Next batch', () => refresh('', nextPage)))
+  work.append(card)
+  heading.focus()
+  timeout = setTimeout(closePrivateView, 300000)
+}
+
 function showHelp(item, index, card) {
   const heading = node('h1', item.kind + ' · ' + item.state)
   card.append(heading, node('p', 'Account ID · ' + item.uid),
     node('p', 'Received ' + new Date(item.created).toLocaleString()),
     node('p', 'Escalation flags this case here. Follow your incident procedure separately. Marking reviewed does not erase an account or change a verification decision.'))
+  if (item.dangerReported) card.append(node('strong', 'This case previously reported a threat or immediate danger.'))
   if (item.topic) card.append(node('p', 'Topic · ' + item.topic))
+  if (item.events?.length) {
+    const history = node('ol')
+    for (const event of item.events) history.append(node('li', event.action + ' · ' + new Date(event.at).toLocaleString()))
+    card.append(node('h2', 'Case activity'), history)
+  }
+  if (item.reply) card.append(node('p', item.reply))
+  const back = button('Back to list', () => showQueue())
+  if (item.state === 'reviewed' || item.assignment === 'busy') {
+    if (item.assignment === 'busy') card.append(node('p','Another reviewer has this case. Refresh for updates.'))
+    card.append(back)
+    work.append(card)
+    back.focus()
+    timeout = setTimeout(closePrivateView, 300000)
+    return
+  }
   const reply = node('select')
   reply.setAttribute('aria-label', 'Response when marking reviewed')
   reply.add(new Option('Review completed', 'reviewed'))
@@ -132,7 +264,8 @@ function showHelp(item, index, card) {
   card.append(node('p', 'Response visible to the requester when reviewed'), reply)
   const actions = node('footer')
   async function record(action) {
-    if (!confirm(action === 'reviewed' ? 'Finish review and remove from this queue?' : 'Flag for escalation?')) return
+    if (action === 'reviewed' && !confirm('Finish review and remove from this queue?')) return
+    if (action === 'escalated' && !confirm('Flag for escalation and release assignment?')) return
     const id = reset('Saving…')
     try {
       const data = await call('privacy', { action, id: item.id, version: item.version,
@@ -142,6 +275,9 @@ function showHelp(item, index, card) {
       refresh('Status saved.')
     } catch (error) { failure(id, error) }
   }
+  actions.append(back)
+  if (item.assignment === 'mine') actions.append(button('Release assignment', () => record('release')))
+  else actions.append(button('Assign to me for 30 minutes', () => record('claim')))
   if (item.state === 'open') actions.append(button('Escalate', () => record('escalated')))
   actions.append(button('Mark reviewed', () => record('reviewed')))
   if (pending.length > 1) actions.append(button('Next request', () => show((index + 1) % pending.length)))
@@ -150,7 +286,7 @@ function showHelp(item, index, card) {
   work.append(card)
   heading.tabIndex = -1
   heading.focus()
-  timeout = setTimeout(() => reset('Case closed for privacy. Refresh to reopen.'), 300000)
+  timeout = setTimeout(closePrivateView, 300000)
 }
 
 document.addEventListener('visibilitychange', () => {
@@ -174,10 +310,11 @@ function show(index, message = '') {
   const item = pending[index]
   if (!item) return reset(message + ' No pending requests.')
   const card = node('article')
-  if (type === 'privacy') return showHelp(item, index, card)
+  if (type === 'privacy' || type === 'resolved') return showHelp(item, index, card)
   const school = type === 'school'
   card.append(node('p', 'Request ' + (index + 1) + ' of ' + pending.length),
     node('h1', school ? 'School check · ' + item.requestId.slice(0, 8) : item.displayName || 'Photo review'))
+  timeout = setTimeout(closePrivateView, 300000)
   const actions = node('footer')
   const open = button(school ? 'Review details' : 'View photo', async () => {
     actions.remove()
@@ -223,7 +360,8 @@ function show(index, message = '') {
       columns.append(fields)
       card.append(columns)
       decision(fields, target, result.years, index)
-      timeout = setTimeout(() => reset('Case closed for privacy. Refresh to reopen.'), 300000)
+      clearTimeout(timeout)
+      timeout = setTimeout(closePrivateView, 300000)
     } catch (error) { failure(id, error) }
   })
   open.className = 'primary'

@@ -1,3 +1,4 @@
+import { ChangesPaused } from '../server/privacy-controls.mjs'
 import { emergencyPaused } from '../server/emergency.mjs'
 import { FirebaseIdentityError } from '../server/firebase-identity.mjs'
 import { enrollmentPolicyFromEnvironment, enrollmentWorkflow } from '../server/enrollment-review.mjs'
@@ -25,6 +26,7 @@ export function createEnrollmentHandler({ policy = enrollmentPolicyFromEnvironme
       if (!result) return reply(403, 'denied')
       return res.status(200).json(result)
     } catch (error) {
+      if (error instanceof ChangesPaused) return reply(423, 'paused')
       if (error instanceof FirebaseIdentityError) return reply(error.status, 'denied')
       return reply(503, 'unavailable')
     }

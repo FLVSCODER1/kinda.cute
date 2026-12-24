@@ -1,4 +1,7 @@
 {
+  "crons": [
+    { "path": "/api/retention", "schedule": "0 9 * * *" }
+  ],
   "buildCommand": "node --test && node scripts/build.mjs",
   "outputDirectory": "dist",
   "headers": [

@@ -1,4 +1,4 @@
-const CACHE = 'kinda-app-shell-v15'
+const CACHE = 'kinda-app-shell-v16'
 const PREVIEW_ASSETS = []
 const SHELL = [
   '/',
@@ -58,11 +58,14 @@ self.addEventListener('fetch', (event) => {
   )
     return
 
+  // Only return cached static resources for exact paths. A query can contain
+  // sensitive identifiers and must never be persisted as a Cache API key.
+  if (url.search || request.headers.has('Authorization')) return
   if (request.mode === 'navigate') {
     if (!NAVIGATION_PAGES.has(url.pathname)) return
     event.respondWith(
       fetch(request).catch(() =>
-        caches.match(request).then((response) => response || caches.match('/index.html')),
+        caches.open(activeCache).then(cache => cache.match(request).then(response => response || cache.match('/index.html'))),
       ),
     )
     return
@@ -70,7 +73,7 @@ self.addEventListener('fetch', (event) => {
 
   if (!SHELL.includes(url.pathname)) return
   event.respondWith(
-    caches.match(request).then((cached) => {
+    caches.open(activeCache).then(cache => cache.match(request)).then((cached) => {
       if (cached) return cached
       return fetch(request).then((response) => {
         if (response.ok && response.type === 'basic') {

@@ -1,6 +1,8 @@
 export const preview = true
 const cases = {
-  privacy: [{ kind: 'privacy', uid: 'sample', created: Date.now(), state: 'open', id: 'sample', version: 'sample' }],
+  resolved: [],
+  privacy: [{ kind: 'privacy', topic: 'Data correction', uid: 'sample', created: Date.now(),
+    state: 'open', id: 'sample', version: 'sample', assignment: 'available', events: [] }],
   photo: ['Alex', 'Jordan'].map((displayName, i) => ({
     displayName, uid: String(i), email: displayName.toLowerCase() + '@example.invalid', code: '12845' + i,
   })),
@@ -9,11 +11,17 @@ const cases = {
 export async function call(queue, input) {
   if (!input) return { requests: cases[queue].slice() }
   if (queue === 'privacy') {
+    if (input.action === 'maintenance') return { state: 'complete', mode: 'dry-run',
+      started: Date.now() - 5000, finished: Date.now(), records: 3, fullBatch: false }
     if (input.action === 'history') return { entries: [
       { actor: 'sample-reviewer', action: 'privacy-list', at: Date.now() },
     ] }
-    if (input.action === 'reviewed') cases.privacy = []
-    else cases.privacy[0].state = input.action
+    if (input.action === 'resolved') return { requests: cases.resolved.slice() }
+    const item = cases.privacy[0]
+    item.events.push({ action: input.action, at: Date.now() })
+    item.assignment = input.action === 'claim' ? 'mine' : 'available'
+    if (['reviewed','escalated'].includes(input.action)) item.state = input.action
+    if (input.action === 'reviewed') cases.resolved.push(cases.privacy.shift())
     return { status: input.action }
   }
   if (input.action === 'inspect') return {
