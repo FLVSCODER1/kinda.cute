@@ -67,7 +67,9 @@ export function createAccountStore(db, photoProvider = previewPhotos) {
   const rateRef = uid => db.collection('backendRateLimits').doc(uid)
   const verificationChallengeRef = uid => db.collection('identityVerificationChallenges').doc(uid)
   const verificationRequestRef = uid => db.collection('identityVerificationRequests').doc(uid)
-
+  const pairId = (a, b) => [a, b].sort().join('_')
+  const interactionRef = (fromUid, toUid) => db.collection('interactions').doc(`${fromUid}_${toUid}`)
+  const matchRef = (a, b) => db.collection('matches').doc(pairId(a, b))
   const store = {
     async auditReview(actor, action, subject, at) {
       await db.collection('reviewAudit').add({
@@ -95,14 +97,28 @@ export function createAccountStore(db, photoProvider = previewPhotos) {
     },
 
     async getDailySeven(uid, now) {
-      const [profile, evidence, candidates] = await Promise.all([
+      const [profile, evidence, candidates, seenSnapshot, blocksOut, blocksIn] = await Promise.all([
         store.getProfile(uid),
         db.collection('verifiedEligibility').doc(uid).get(),
         db.collection('discoverableProfiles').where('optedIn', '==', true).limit(100).get(),
+        db.collection('interactions').where('fromUid', '==', uid).select('toUid').get(),
+        db.collection('blocks').where('blockerUid', '==', uid).select('blockedUid').get(),
+        db.collection('blocks').where('blockedUid', '==', uid).select('blockerUid').get(),
       ])
       if (!profile || !evidence.exists) return []
+
+      const excludedUids = new Set([
+        ...seenSnapshot.docs.map(doc => doc.data().toUid),
+        ...blocksOut.docs.map(doc => doc.data().blockedUid),
+        ...blocksIn.docs.map(doc => doc.data().blockerUid),
+      ])
+
       const eligibleCandidates = await Promise.all(candidates.docs
-        .filter(candidate => candidate.id !== uid && candidate.data().moderationStatus === 'approved')
+        .filter(candidate =>
+          candidate.id !== uid &&
+          !excludedUids.has(candidate.id) &&
+          candidate.data().moderationStatus === 'approved',
+        )
         .map(async candidate => {
           const data = candidate.data()
           const candidateEvidence = await db.collection('verifiedEligibility').doc(candidate.id).get()
@@ -118,8 +134,95 @@ export function createAccountStore(db, photoProvider = previewPhotos) {
         uid,
         profile,
         evidence: evidence.data(),
-      }, eligibleCandidates, now)
+      }, eligibleCandidates, now, excludedUids)
     },
+
+    async recordInteraction(uid, targetUid, action, now) {
+      const outRef = interactionRef(uid, targetUid)
+      const inRef = interactionRef(targetUid, uid)
+      const pairMatchRef = matchRef(uid, targetUid)
+      const blockOutRef = db.collection('blocks').doc(`${uid}_${targetUid}`)
+      const blockInRef = db.collection('blocks').doc(`${targetUid}_${uid}`)
+
+      return db.runTransaction(async transaction => {
+        await ensureChangesAllowed(transaction, db, uid, now)
+        const [targetDoc, existingOut, existingIn, blockOut, blockIn, existingMatch] = await Promise.all([
+          transaction.get(db.collection('discoverableProfiles').doc(targetUid)),
+          transaction.get(outRef),
+          transaction.get(inRef),
+          transaction.get(blockOutRef),
+          transaction.get(blockInRef),
+          transaction.get(pairMatchRef),
+        ])
+
+        if (!targetDoc.exists || targetDoc.data().optedIn !== true ||
+            targetDoc.data().moderationStatus !== 'approved') {
+          return { status: 'not_found' }
+        }
+        if (blockOut.exists || blockIn.exists) {
+          return { status: 'blocked' }
+        }
+        if (existingOut.exists) {
+          return {
+            status: 'already_recorded',
+            matched: existingMatch.exists && existingMatch.data().status === 'active',
+            matchId: existingMatch.exists ? existingMatch.id : null,
+          }
+        }
+
+        transaction.set(outRef, {
+          fromUid: uid,
+          toUid: targetUid,
+          action,
+          createdAt: now,
+        })
+
+        const isMutual = action === 'like' && existingIn.exists && existingIn.data().action === 'like'
+        if (isMutual) {
+          transaction.set(pairMatchRef, {
+            participants: [uid, targetUid].sort(),
+            status: 'active',
+            createdAt: now,
+            updatedAt: now,
+          })
+        }
+
+        return {
+          status: 'recorded',
+          matched: isMutual,
+          matchId: isMutual ? pairMatchRef.id : null,
+        }
+      })
+    },
+
+    async listMatches(uid) {
+      const snapshot = await db.collection('matches')
+        .where('participants', 'array-contains', uid)
+        .where('status', '==', 'active')
+        .orderBy('updatedAt', 'desc')
+        .limit(50)
+        .get()
+
+      return Promise.all(snapshot.docs.map(async doc => {
+        const data = doc.data()
+        const peerUid = data.participants.find(id => id !== uid)
+        const peerProfileSnap = await db.collection('discoverableProfiles').doc(peerUid).get()
+        const peerProfile = peerProfileSnap.exists ? peerProfileSnap.data().profile : null
+        return {
+          matchId: doc.id,
+          peerUid,
+          createdAt: data.createdAt,
+          updatedAt: data.updatedAt,
+          profile: peerProfile ? {
+            displayName: peerProfile.displayName,
+            bio: peerProfile.bio,
+            interests: peerProfile.interests,
+            photo: peerProfile.photo,
+          } : null,
+        }
+      }))
+    },
+'''[cite: 5]
 
     async createVerificationChallenge(uid, challenge, now) {
       await store.purgeExpiredVerificationRequests(now)

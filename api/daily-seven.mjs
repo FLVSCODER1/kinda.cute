@@ -65,8 +65,9 @@ export function createDailySevenHandler({
         60_000,
       )
       if (!allowed) return reply(res, 429, { error: 'Too many requests. Try again shortly.' })
-      // Keep peer data off the wire until the documented pilot gates are met.
-      return reply(res, 200, { availability: 'pilot_closed', profiles: [] })
+
+      const profiles = await store.getDailySeven(claims.uid, timestamp)
+      return reply(res, 200, { availability: 'open', profiles })
     } catch (error) {
       console.error('Account availability check failed.')
       return reply(res, 503, { error: 'Daily Seven is temporarily unavailable.' })
@@ -75,3 +76,4 @@ export function createDailySevenHandler({
 }
 
 export default createDailySevenHandler()
+```[cite: 8]

@@ -45,18 +45,21 @@ function score(viewerInterests, candidateInterests) {
     related * DISCOVERY_WEIGHTS.relatedInterest
 }
 
-export function rankDailySeven(viewer, candidates, now) {
+export function rankDailySeven(viewer, candidates, now, excludedUids = new Set()) {
   if (!viewer || eligibility(viewer.evidence, now) !== 'review' ||
       !Array.isArray(viewer.profile?.interests) || !Array.isArray(candidates)) return []
 
   return candidates.flatMap(candidate => {
-    if (!candidate || candidate.uid === viewer.uid || candidate.optedIn !== true ||
+    if (!candidate || candidate.uid === viewer.uid ||
+        excludedUids.has(candidate.uid) ||
+        candidate.optedIn !== true ||
         candidate.moderationStatus !== 'approved' ||
         eligibility(candidate.evidence, now) !== 'review' ||
         !peerEligible(viewer.evidence, candidate.evidence, now)) return []
     const profile = candidateProfile(candidate.profile)
     if (!profile) return []
     return [{
+      uid: candidate.uid,
       ...profile,
       age: ageAt(candidate.evidence.birthDate, now),
       score: score(viewer.profile.interests, profile.interests),
@@ -65,6 +68,7 @@ export function rankDailySeven(viewer, candidates, now) {
   }).sort((left, right) =>
     right.score - left.score || left.tieBreak.localeCompare(right.tieBreak),
   ).slice(0, 7).map(profile => ({
+    uid: profile.uid,
     displayName: profile.displayName,
     bio: profile.bio,
     interests: profile.interests,
