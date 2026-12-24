@@ -56,3 +56,15 @@ test('branch builds never enable the production reviewer gateway', async () => {
   await handler({}, res)
   assert.equal(res.code, 404)
 })
+
+test('safety queue forwards staff statuses only', async () => {
+  for (const action of ['withdraw','approve','request']) {
+    assert.equal((await run('privacy', { action }, () => assert.fail())).code, 400)
+  }
+  const result = await run('privacy', null, (url, options) => {
+    assert.match(url, /\/api\/privacy$/)
+    assert.equal(options.method, 'GET')
+    return Response.json({ requests: [] })
+  })
+  assert.equal(result.code, 200)
+})

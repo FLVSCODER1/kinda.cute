@@ -1,3 +1,4 @@
+import { emergencyPaused } from '../server/emergency.mjs'
 import { getFirebaseAccountService } from '../server/firebase-admin.mjs'
 import { consumeResendRateLimit, consumeSigninRateLimit } from '../server/account-rate-limit.mjs'
 import {
@@ -36,6 +37,7 @@ export function createSessionHandler({
   now = () => Date.now(),
 } = {}) {
   return async function handler(req, res) {
+    if (emergencyPaused(res)) return
     res.setHeader('Allow', 'POST')
     if (req.method !== 'POST') return reply(res, 405, { error: 'Method not allowed.' })
     if (!validRequestOrigin(req)) return reply(res, 403, { error: 'Request origin not allowed.' })

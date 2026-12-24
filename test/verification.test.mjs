@@ -58,7 +58,9 @@ function fixture() {
       return users[uid]
     },
   }
+  const audit = []
   const store = {
+    auditReview: (...args) => audit.push(args),
     async consumeRateLimit(key, timestamp, limit, windowMs) {
       const current = rateLimits.get(key)
       const window = current && timestamp - current.start < windowMs
@@ -148,6 +150,7 @@ function fixture() {
   })
   return {
     service,
+    audit,
     requests,
     setNow(value) { now = value },
   }
@@ -252,6 +255,11 @@ test('only an admin-provisioned reviewer can inspect requests and decisions dele
 
   const result = await f.service.decide(REVIEWER_TOKEN, { uid: 'student-uid', decision: 'approved' })
   assert.deepEqual(result, { status: 'approved', reviewedAt: start })
+  assert.deepEqual(f.audit, [
+    ['reviewer-uid', 'photo-list', null, start],
+    ['reviewer-uid', 'photo-read', 'student-uid', start],
+    ['reviewer-uid', 'photo-attempt-approved', 'student-uid', start],
+  ])
   assert.equal(Object.hasOwn(f.requests.get('student-uid'), 'photo'), false)
   assert.equal(Object.hasOwn(f.requests.get('student-uid'), 'code'), false)
   assert.equal(Object.hasOwn(f.requests.get('student-uid'), 'email'), false)

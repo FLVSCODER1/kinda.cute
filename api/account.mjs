@@ -1,3 +1,4 @@
+import { emergencyPaused } from '../server/emergency.mjs'
 import { getFirebaseAccountService } from '../server/firebase-admin.mjs'
 import { consumeSignupRateLimit } from '../server/account-rate-limit.mjs'
 
@@ -30,6 +31,7 @@ export function createAccountHandler({
   now = () => Date.now(),
 } = {}) {
   return async function handler(req, res) {
+    if (emergencyPaused(res)) return
     res.setHeader('Allow', 'POST')
     if (req.method !== 'POST') return reply(res, 405, { error: 'Method not allowed.' })
     if (!validRequestOrigin(req)) return reply(res, 403, { error: 'Request origin not allowed.' })
@@ -65,14 +67,12 @@ export function createAccountHandler({
 
     let allowed
     try {
-      allowed = await consumeSignupRateLimit(
-        getRateLimitStore(),
-        email,
-        getRateLimitSecret(),
-        now(),
-      )
-    } catch (error) {
-      console.error('Signup rate-limit check failed.', error)
+      const store = getRateLimitStore()
+      // Bound requests spread across distinct email addresses in the pilot.
+      allowed = await store.consumeRateLimit('signup-global', now(), 120, 60_000) &&
+        await consumeSignupRateLimit(store, email, getRateLimitSecret(), now())
+    } catch {
+      console.error('Signup rate-limit check failed.')
       return reply(res, 503, { error: 'Account creation is temporarily unavailable.' })
     }
     if (!allowed) return reply(res, 429, { error: 'Too many signup attempts. Try again later.' })

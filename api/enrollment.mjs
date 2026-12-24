@@ -1,8 +1,10 @@
+import { emergencyPaused } from '../server/emergency.mjs'
 import { FirebaseIdentityError } from '../server/firebase-identity.mjs'
 import { enrollmentPolicyFromEnvironment, enrollmentWorkflow } from '../server/enrollment-review.mjs'
 
 export function createEnrollmentHandler({ policy = enrollmentPolicyFromEnvironment(), getService = async () => (await import('../server/firebase-admin.mjs')).getFirebaseAccountService() } = {}) {
   return async (req, res) => {
+    if (emergencyPaused(res)) return
     res.setHeader('Cache-Control', 'no-store')
     res.setHeader('Cross-Origin-Resource-Policy', 'same-origin')
     const reply = (code, status) => res.status(code).json({ status })

@@ -1,3 +1,4 @@
+import { emergencyPaused } from '../server/emergency.mjs'
 import { getFirebaseAccountService } from '../server/firebase-admin.mjs'
 
 const headers = {
@@ -27,6 +28,7 @@ export function createDailySevenHandler({
   now = () => Date.now(),
 } = {}) {
   return async function handler(req, res) {
+    if (emergencyPaused(res)) return
     res.setHeader('Allow', 'GET')
     if (req.method !== 'GET') return reply(res, 405, { error: 'Method not allowed.' })
     if (!validRequestOrigin(req)) return reply(res, 403, { error: 'Request origin not allowed.' })

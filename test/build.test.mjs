@@ -61,9 +61,13 @@ test('public build includes account creation; synthetic demo stays in protected 
     assert.doesNotMatch(await readFile(join(out, 'app.mjs'), 'utf8'), /sampleCards|deck\.mjs/)
     assert.match(landing, /hidden id="start-verification"/)
     assert.match(styles, /\[hidden\] \{ display: none !important; \}/)
-    for (const view of ['me', 'review', 'pack']) {
+    for (const view of ['me', 'settings', 'pack']) {
       assert.ok(landing.includes('data-view="' + view + '"'))
       assert.ok(landing.includes('id="' + view + '-view"'))
+    }
+    assert.doesNotMatch(landing, /data-view="review"/)
+    for (const section of ['verification','notifications','support','deletion']) {
+      assert.ok(landing.includes('id="' + section + '-settings"'))
     }
     assert.match(landing, /id="verification-capture"/)
     assert.match(landing, /capture="user"/)
@@ -84,7 +88,7 @@ test('public build includes account creation; synthetic demo stays in protected 
       assert.equal(icon.readUInt32BE(20), size)
     }
     const worker = await readFile(join(out, 'service-worker.js'), 'utf8')
-    assert.match(worker, /kinda-app-shell-v13/)
+    assert.match(worker, /kinda-app-shell-v14/)
     assert.match(worker, /self\.skipWaiting\(\)/)
     assert.doesNotMatch(worker, /samples\.mjs|deck\.mjs/)
     assert.ok(worker.includes("url.pathname.startsWith('/api/')"))

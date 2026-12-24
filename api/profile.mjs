@@ -1,3 +1,4 @@
+import { emergencyPaused } from '../server/emergency.mjs'
 import { AccountError, createAccountService } from '../server/account-service.mjs'
 import { getFirebaseAccountService } from '../server/firebase-admin.mjs'
 
@@ -24,6 +25,7 @@ function validRequestOrigin(req) {
 }
 
 export default async function handler(req, res) {
+  if (emergencyPaused(res)) return
   if (!['GET', 'POST', 'PUT'].includes(req.method)) {
     res.setHeader('Allow', 'GET, POST, PUT')
     return reply(res, 405, { error: 'Method not allowed.' })

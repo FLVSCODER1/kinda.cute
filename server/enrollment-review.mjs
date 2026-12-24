@@ -71,6 +71,7 @@ export function enrollmentWorkflow({ auth, db, store, policy, clock = Date.now }
     if (!staff && (!student(email) || isVerificationReviewer(actor))) return null
     if (!input && staff) {
       const now = clock()
+      await store.auditReview?.(uid, 'school-list', null, now)
       const expired = await queue.where('expiresAt', '<=', now).limit(10).get()
       for (const doc of expired.docs) {
         await db.runTransaction(async tx => {
@@ -135,6 +136,7 @@ export function enrollmentWorkflow({ auth, db, store, policy, clock = Date.now }
         subject === uid || typeof requestId !== 'string' || !requestId) return null
     const pending = row => row?.status === 'pending' && row.requestId === requestId && row.expiresAt > clock()
     if (!pending((await queue.doc(subject).get()).data())) return null
+    await store.auditReview?.(uid, 'school-attempt-' + input.action, subject, clock())
     const account = await auth.getUser(subject)
     if (account.disabled || !account.emailVerified || !student(account.email)) return null
     return db.runTransaction(async tx => {

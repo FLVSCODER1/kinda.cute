@@ -8,14 +8,14 @@ Daily Seven discovery surface. Me edits only the signed-in owner's private card.
 Card styles, prompts and additional JPEGs are stored under profile.card;
 the cover and gallery share the existing 700 KiB encoded size budget.
 Photo review and eligibility remain independent of these edits.
-Review reloads on entry, manual refresh and return to the tab outside capture.
+Settings → Verification reloads on expansion, manual refresh and return to the tab outside capture.
 The authenticated Daily Seven endpoint returns pilot_closed without reading
 any peer profiles. Keep this guard until all launch gates below are satisfied.
 The fictional deck and enrollment lab remain protected-preview-only.
 Use a synthetic account there: sign in, open Discover, reveal individual cards,
 switch between Grid and Swipe, and open a profile. In Me, edit a prompt
 and style, save, sign out and back in, and confirm the edits persisted.
-Confirm Review is unchanged. In production, expect an unavailable pack
+Confirm Settings → Verification is unchanged. In production, expect an unavailable pack
 with no fictional or peer profiles while the pilot is closed.
 
 ## Implemented and tested
