@@ -32,7 +32,10 @@
           <label for="account-email">School email</label>
           <input id="account-email" name="email" type="email" autocomplete="email" required />
           <label for="account-password">Password</label>
-          <input id="account-password" name="password" type="password" autocomplete="current-password" minlength="8" maxlength="128" required />
+          <div class="password-field">
+            <input id="account-password" name="password" type="password" autocomplete="current-password" minlength="8" maxlength="128" required />
+            <button type="button" id="toggle-password" aria-controls="account-password" aria-label="Show password">Show</button>
+          </div>
           <div id="signup-notice" hidden>
             <button type="button" class="mode-switch" data-privacy>Read the privacy notice</button>
             <label class="notice-check"><input id="privacy-ack" type="checkbox"> I have read how my account data will be used.</label>

@@ -1,4 +1,4 @@
-import { active, revokeSession } from '../server/session-ledger.mjs'
+import { active, revokeAllSessions, revokeSession } from '../server/session-ledger.mjs'
 import { assignment, appendEvent, timeline, updateCase, validDecision } from '../server/case-management.mjs'
 import { emergencyPaused } from '../server/emergency.mjs'
 import { notificationPreferences } from '../server/notifications.mjs'
@@ -95,6 +95,10 @@ export function privacyHandler(getService = async () =>
             blocked: recovered.blocked, capped: recovered.capped } : null
           return send({ state, mode, started, finished, records, fullBatch, stale, closures, integrity, recovery })
         }
+        if (fields === 'action' && input.action === 'authorize-export') {
+          await audit.add(record('history-export-authorized', null))
+          return send({ status: 'authorized' })
+        }
         if (fields === 'action' && input.action === 'history') {
           const result = await audit.orderBy('at', 'desc').limit(100).get()
           const entries = result.docs.flatMap(doc => {
@@ -144,6 +148,7 @@ export function privacyHandler(getService = async () =>
         if (input.action === 'export') return send({ account: await exportAccount({ db, store }, actor, now) })
         if (input.action === 'signout-all') {
           await auth.revokeRefreshTokens(uid)
+          await revokeAllSessions(db, uid, Date.now())
           return send({ status: 'revoked' })
         }
         if (h['sec-fetch-site'] !== 'same-origin' || !h.origin ||

@@ -80,3 +80,13 @@ test('moderator gateway keeps student account controls outside the staff routes'
   })
   assert.deepEqual(history.data, { entries: [] })
 })
+
+test('audit export permission is checked upstream and a revoked role fails closed', async () => {
+  const result = await run('privacy', { action: 'authorize-export' }, (url, options) => {
+    assert.equal(options.headers.Authorization, 'Bearer test')
+    assert.equal(options.method, 'POST')
+    assert.deepEqual(JSON.parse(options.body), { action: 'authorize-export' })
+    return new Response(null, { status: 403 })
+  })
+  assert.equal(result.code, 403)
+})

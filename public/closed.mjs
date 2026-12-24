@@ -216,6 +216,18 @@ window.addEventListener('online', updateConnection)
 window.addEventListener('offline', updateConnection)
 updateConnection()
 const recover = document.querySelector('#recover-password')
+const passwordToggle = document.querySelector('#toggle-password')
+function maskPassword(mask = true) {
+  accountForm.elements.password.type = mask ? 'password' : 'text'
+  passwordToggle.textContent = mask ? 'Show' : 'Hide'
+  passwordToggle.setAttribute('aria-label', mask ? 'Show password' : 'Hide password')
+}
+passwordToggle.onclick = () => maskPassword(accountForm.elements.password.type !== 'password')
+document.addEventListener('visibilitychange', () => { if (document.hidden) maskPassword() })
+function lockAccountForm(busy) {
+  for (const control of [authSubmit, accountMode, recover, resendVerification, passwordToggle,
+    accountForm.elements.email, accountForm.elements.password, acknowledgement]) control.disabled = busy
+}
 recover.onclick = async () => {
   const field = accountForm.elements.email
   if (!navigator.onLine) {
@@ -224,7 +236,10 @@ recover.onclick = async () => {
   }
   if (!field.reportValidity() || !confirm('Request a password reset email for ' + field.value.trim() + '?')) return
   const epoch = sessionVersion
-  recover.disabled = true
+  const email = field.value.trim()
+  lockAccountForm(true)
+  maskPassword()
+  resendVerification.hidden = true
   accountForm.elements.password.value = ''
   accountStatus.textContent = 'Requesting a password reset…'
   try {
@@ -232,7 +247,7 @@ recover.onclick = async () => {
       method: 'POST', cache: 'no-store', redirect: 'error',
       headers: { 'Content-Type': 'application/json' },
       signal: AbortSignal.timeout(15000),
-      body: JSON.stringify({ action: 'recover', email: field.value.trim() }),
+      body: JSON.stringify({ action: 'recover', email }),
     })
     if (epoch !== sessionVersion || idToken || authMode !== 'signin') return
     accountStatus.textContent = response.ok
@@ -242,11 +257,12 @@ recover.onclick = async () => {
   } catch {
     if (epoch === sessionVersion && !idToken) accountStatus.textContent = 'Recovery unavailable. Try later.'
   } finally {
-    recover.disabled = false
+    if (epoch === sessionVersion) lockAccountForm(false)
   }
 }
 
 function setAuthMode(mode) {
+  maskPassword()
   recover.hidden = mode !== 'signin'
   authMode = mode
   const signingUp = mode === 'signup'
@@ -387,7 +403,8 @@ function clearSession(message = '') {
   profileForm.reset()
   accountForm.reset()
   accountForm.querySelector('button[type="submit"]').disabled = false
-  recover.disabled = accountMode.disabled = resendVerification.disabled = false
+  lockAccountForm(false)
+  maskPassword()
   photoStatus.textContent = ''
   interestHelp.textContent = 'Choose up to 12 interests from suggestions or add your own.'
   renderProfilePhoto('')
@@ -981,18 +998,22 @@ accountForm?.addEventListener('submit', async event => {
   const submit = accountForm.querySelector('button[type="submit"]')
   if (submit.disabled) return
   const resending = authMode === 'signin' && event.submitter === resendVerification
-  submit.disabled = true
-  accountMode.disabled = true
-  resendVerification.disabled = true
+  if (!navigator.onLine) {
+    accountStatus.textContent = 'Reconnect to continue. Nothing was sent.'
+    return
+  }
+  maskPassword()
+  const form = new FormData(accountForm)
+  lockAccountForm(true)
   resendVerification.hidden = !resending
   accountStatus.textContent = resending ? 'Sending a new verification link…'
     : authMode === 'signup' ? 'Creating account...' : 'Signing in...'
 
-  const form = new FormData(accountForm)
   const email = String(form.get('email') ?? '').trim()
   const signingUp = authMode === 'signup'
   try {
     const response = await fetch(signingUp ? '/api/account' : '/api/session', {
+      cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(20000),
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -1036,6 +1057,7 @@ accountForm?.addEventListener('submit', async event => {
       clearSession('Use the separate moderator site to review cases.')
       return
     }
+    accountForm.elements.password.value = ''
     idToken = body.idToken
     updateActivity()
     privacyPanel.hidden = false
@@ -1048,9 +1070,7 @@ accountForm?.addEventListener('submit', async event => {
       ? 'Could not reach the account service.'
       : 'Could not reach the sign-in service.'
   } finally {
-    submit.disabled = false
-    accountMode.disabled = false
-    resendVerification.disabled = false
+    if (epoch === sessionVersion) lockAccountForm(false)
   }
 })
 
