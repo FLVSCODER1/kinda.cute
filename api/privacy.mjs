@@ -121,6 +121,7 @@ export function privacyHandler(getService = async () =>
             if (closed && !(row.updated > now - 30 * day)) return []
             return [{ uid: owner, ...publicCase(row), version, id: doc.id,
               ...(row.dangerReported === true ? { dangerReported: true } : {}),
+              ...(row.holdUsed ? { holdUsed: true } : {}),
               ...(row.suspendedUntil > now ? { suspendedUntil: row.suspendedUntil } : {}),
               assignment: assignment(row, uid, now), events: timeline(row, now) }]
           }).sort((a,b) => Number(b.kind === 'safety') - Number(a.kind === 'safety') || a.created - b.created)

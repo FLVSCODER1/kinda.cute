@@ -321,7 +321,7 @@ function showHelp(item, index, card) {
   if (item.assignment === 'mine') actions.append(button('Release assignment', () => record('release')))
   else actions.append(button('Assign to me for 30 minutes', () => record('claim')))
   if (item.assignment === 'mine') {
-    if (item.topic === 'Suspend changes for account recovery' && !item.suspendedUntil)
+    if (item.topic === 'Suspend changes for account recovery' && !item.holdUsed && !item.suspendedUntil && Date.now() - item.created < 86400000)
       actions.append(button('Suspend changes for 24 hours', () => record('suspend')))
     if (item.suspendedUntil || item.topic === 'Account restriction')
       actions.append(button('Lift restriction as independent reviewer', () => record('reinstate')))

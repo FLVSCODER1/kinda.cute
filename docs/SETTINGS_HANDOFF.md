@@ -51,7 +51,7 @@ Deletion requests show the latest update and a timeline in Privacy & help. Staff
 
 ## Staff protection and oversight
 
-For suspected compromise, choose Support and **Suspend changes for account recovery**. A recently authenticated safety reviewer must first reserve that specific request. This temporarily blocks profile and verification changes for 24 hours. It leaves the owner access to help, appeals and erasure. Lifting the hold early requires a different reviewer with a reservation on the request or an account restriction appeal. A personal pause remains independent. The staff action cannot disable arbitrary accounts.
+For suspected compromise, choose Account support and **Suspend changes for account recovery**. A recently authenticated safety reviewer must first reserve that specific request. Each request is valid for one hold during its first 24 hours. This temporarily blocks profile and verification changes for 24 hours. It leaves the owner access to help, appeals and erasure. Lifting the hold early requires a different reviewer with a reservation on the request or an account restriction appeal. A personal pause remains independent. The staff action cannot disable arbitrary accounts.
 
 The moderator queue orders the current batch by immediate danger, elevated risk, age over a day and routine priority. Workload totals and appeal filters cover this batch only. The audit view warns about three or more denied restriction attempts within an hour among the latest events. Filtered JSON downloads contain staff IDs, actions and times. Store downloads privately and remove them according to policy. Alerts appear when the relevant view loads. No external messages are sent.
 

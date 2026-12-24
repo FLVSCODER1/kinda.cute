@@ -66,11 +66,23 @@ export async function updateCase({ db, ref, input, uid, now, audit, record }) {
       const requested = row.kind === 'support' && row.topic === 'Suspend changes for account recovery'
       const appeal = row.kind === 'appeal' && row.topic === 'Account restriction'
       if (action === 'suspend') {
-        if (!requested || prior?.until > now || row.suspendedUntil) return false
+        if (!requested || prior?.until > now || row.holdUsed || row.suspendedUntil ||
+            !Number.isSafeInteger(row.created) || now - row.created >= day || row.created > now) return false
+        patch.holdUsed = true
         patch.suspendedUntil = now + day
         tx.set(hold, { until: now + day, actor: uid, expiresAt: new Date(now + day) })
       } else {
         if ((!requested && !appeal) || !(prior?.until > now) || prior.actor === uid) return false
+        if (appeal) {
+          const support = db.collection('privacyCases').doc(row.owner + '-support')
+          const related = (await tx.get(support)).data()
+          if (related?.owner === row.owner && related.suspendedUntil === prior.until) {
+            tx.update(support, { suspendedUntil: null, version: randomUUID(),
+              events: appendEvent(related, action, now),
+              ...(related.topic === 'Suspend changes for account recovery' && related.state !== 'reviewed'
+                ? { reply: 'Staff lifted the restriction.', updated: now } : {}) })
+          }
+        }
         tx.delete(hold)
         patch.suspendedUntil = null
       }

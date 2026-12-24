@@ -409,6 +409,10 @@ test('staff protection requires explicit request, reservation and independent ap
   assert.equal(await act('secondStaff','claim','appeal'), 200)
   assert.equal(await act('secondStaff','reinstate','appeal'), 200)
   await check()
+  const support = (await call('student')).data.requests.find(row => row.kind === 'support')
+  assert.match(support.reply, /lifted/)
+  assert.equal(await act('staff','claim'), 200)
+  assert.equal(await act('staff','suspend'), 409)
 })
 test('recovery rejects identity and case drift, retries a disabled confirmed account once', async () => {
   const { db, rows } = fixture()
