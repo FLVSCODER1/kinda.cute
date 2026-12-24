@@ -114,8 +114,14 @@
         </div>
         <div id="review-view" hidden>
           <h2>Age &amp; enrollment</h2>
-          <p id="enrollment-status" class="field-status" role="status"></p>
-          <button hidden id="request-enrollment" class="mode-switch" type="button">Request school check</button>
+          <p id="enrollment-status" class="field-status" role="status" aria-live="polite"></p>
+          <div id="enrollment-upload" hidden>
+            <label for="enrollment-screenshot">Skyward screenshot (JPEG, PNG or WebP · up to 1.5 MB)</label>
+            <input id="enrollment-screenshot" type="file" accept="image/jpeg,image/png,image/webp" />
+            <p class="field-status">Show your name, date of birth and current Allen High enrollment if those details appear in your Skyward view. Crop or redact unrelated information. Never share your Skyward password.</p>
+            <label class="discoverable-choice"><input id="enrollment-consent" type="checkbox" /> I agree to submit this screenshot privately for review by authorized school staff.</label>
+            <button hidden id="request-enrollment" class="mode-switch" type="button">Submit Skyward screenshot</button>
+          </div>
           <h2>Photo identity</h2>
         <div class="verification-entry">
           <p id="verification-status" class="field-status" role="status" aria-live="polite"></p>

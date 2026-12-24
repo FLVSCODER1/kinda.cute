@@ -14,7 +14,7 @@ export function gateway(environment, request = fetch) {
     const route = routes.get(body?.queue)
     const input = body?.input
     if (!route || (input !== null && (!input || typeof input !== 'object' || Array.isArray(input))) ||
-        Buffer.byteLength(JSON.stringify(body)) > 4096) return fail(400)
+        Buffer.byteLength(JSON.stringify(body)) > 3_000_000) return fail(400)
     const upstream = { 'Content-Type': 'application/json' }
     if (route === 'session') {
       if (!input || Object.keys(input).sort().join() !== 'email,password') return fail(400)

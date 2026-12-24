@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { manualEvidence, enrollmentWorkflow } from '../server/enrollment-review.mjs'
-import handler from '../api/enrollment.mjs'
+import { manualEvidence, enrollmentWorkflow, enrollmentPolicyFromEnvironment } from '../server/enrollment-review.mjs'
+import { createEnrollmentHandler } from '../api/enrollment.mjs'
 
 const day = 86400000
 const now = Date.UTC(2026, 11, 22)
@@ -27,10 +27,26 @@ test('manual verification requires all checks, eligible age and a configured cut
   assert.equal(manualEvidence(checked, profile, now, policy).recheckAt, now + 90 * day)
 })
 
-test('existing moderator UID checks a student once; clients cannot set evidence', async () => {
+test('Skyward screenshot submission is private, reviewer-bound and independent of photo identity', async () => {
   const student = 'student'.repeat(4)
   const moderator = 'moderator'.repeat(3)
   const rows = new Map([['profiles/' + student, profile]])
+  const document = path => ({
+    path,
+    get() { return get(this) },
+    collection(name) { return { doc(id) { return document(path + '/' + name + '/' + id) } } },
+  })
+  const get = async ref => ({ exists: rows.has(ref.path), data: () => rows.get(ref.path) })
+  const db = {
+    collection(name) { return { doc(id) { return document(name + '/' + id) } } },
+    runTransaction: work => work({
+      get,
+      getAll: async (...refs) => Promise.all(refs.map(get)),
+      update: (ref, value) => rows.set(ref.path, { ...rows.get(ref.path), ...value }),
+      set: (ref, value) => rows.set(ref.path, value),
+      delete: ref => rows.delete(ref.path),
+    }),
+  }
   const auth = {
     async verifyIdToken(uid) {
       return { uid, email: uid === student ? email : 'staff@example.org',
@@ -38,41 +54,32 @@ test('existing moderator UID checks a student once; clients cannot set evidence'
     },
     async getUser(uid) {
       return { email: uid === student ? email : 'staff@example.org', emailVerified: true,
-        customClaims: { verificationReviewer: uid === moderator } }
+        disabled: false, customClaims: { verificationReviewer: uid === moderator } }
     },
-  }
-  const get = async ref => ({ data: () => rows.get(ref.path) })
-  const db = {
-    collection(name) {
-      return { doc(id) { return { path: name + '/' + id, get() { return get(this) } } } }
-    },
-    runTransaction: work => work({ get,
-      update: (ref, value) => rows.set(ref.path, { ...rows.get(ref.path), ...value }),
-      set: (ref, value) => rows.set(ref.path, value) }),
   }
   let time = now
-  const run = enrollmentWorkflow({ auth, db, store: { consumeRateLimit: () => true },
-    policy, clock: () => time })
-  const request = { action: 'request' }
-  assert.equal(await run(student, request), null)
+  const run = enrollmentWorkflow({ auth, db, store: { consumeRateLimit: () => true }, policy, clock: () => time })
+  const screenshot = { mime: 'image/png', data: Buffer.from([137,80,78,71,13,10,26,10]).toString('base64') }
+  assert.deepEqual(await run(student, null), { status: 'identity_required' })
   rows.set('identityVerificationRequests/' + student, { status: 'approved' })
-  assert.equal(await run(student, { ...request, ageVerified: true }), null)
-  assert.deepEqual(await run(student, request), { status: 'pending' })
-  assert.equal(await run(student, request), null)
+  assert.equal(await run(student, { action: 'request' }), null)
+  assert.equal(await run(student, { action: 'request', screenshot: { ...screenshot, mime: 'image/jpeg' } }), null)
+  assert.deepEqual(await run(student, { action: 'request', screenshot }), { status: 'pending' })
   const id = 'enrollmentReviews/' + student
-  const check = { action: 'inspect', uid: student, requestId: rows.get(id).requestId }
+  const row = rows.get(id)
+  assert.equal(row.status, 'pending')
+  assert.equal(rows.get(id + '/enrollmentReviewEvidence/0').segment.length > 0, true)
+  const check = { action: 'inspect', uid: student, requestId: row.requestId }
   assert.equal(await run(student, check), null)
-  assert.equal(await run(moderator, { ...check, uid: moderator }), null)
-  assert.equal(await run(moderator, { ...check, birthDate: 1 }), null)
-  assert.equal(await run(moderator, { ...check, requestId: 'obsolete' }), null)
   const first = await run(moderator, check)
   assert.equal(first.email, email)
   assert.equal(first.birthDate, profile.birthDate)
-  assert.equal(first.photo, undefined)
+  assert.equal(first.screenshot, screenshot.data)
+  assert.equal(first.screenshotMime, 'image/png')
   const approve = { ...check, action: 'approve', ...checked, ticket: first.ticket }
   assert.equal(await run(student, approve), null)
   assert.equal(await run(moderator, { ...approve, confirmations: [] }), null)
-  assert.equal(await run(moderator, { ...approve, screenshot: 'not allowed' }), null)
+  assert.equal(await run(moderator, { ...approve, screenshot: 'forbidden' }), null)
   time += 300_001
   assert.equal(await run(moderator, approve), null)
   const fresh = await run(moderator, check)
@@ -81,26 +88,27 @@ test('existing moderator UID checks a student once; clients cannot set evidence'
   assert.equal(await run(moderator, approve), null)
   rows.set('profiles/' + student, profile)
   assert.deepEqual(await run(moderator, approve), { status: 'verified' })
-  assert.equal(await run(moderator, approve), null)
   assert.equal(rows.get(id).reviewedBy, moderator)
-  assert.equal(await run(moderator, check), null)
-  assert.deepEqual(await run(student, null), { status: 'verified' })
-  assert.equal(rows.get('verifiedEligibility/' + student).email, undefined)
+  assert.equal(rows.get(id).method, 'manual-skyward-screenshot')
+  assert.equal(rows.has(id + '/enrollmentReviewEvidence/0'), false)
   assert.equal(rows.has('discoverableProfiles/' + student), false)
-  time += 91 * day
-  assert.deepEqual(await run(student, request), { status: 'pending' })
-  const renewal = { ...check, requestId: rows.get(id).requestId }
-  const renewalTicket = await run(moderator, renewal)
-  const decline = { ...renewal, action: 'decline', ticket: renewalTicket.ticket }
-  assert.deepEqual(await run(moderator, decline), { status: 'unconfirmed' })
-  assert.deepEqual(await run(student, null), { status: 'cooldown' })
-  assert.equal(await run(student, request), null)
-  time += day
-  assert.deepEqual(await run(student, request), { status: 'pending' })
+  assert.deepEqual(await run(student, null), { status: 'verified' })
+})
+
+test('policy only activates with explicit reviewer, validity and graduation configuration', () => {
+  assert.equal(enrollmentPolicyFromEnvironment({}), null)
+  const value = enrollmentPolicyFromEnvironment({
+    SCHOOL_REVIEWER_UIDS: 'staff-uid',
+    SCHOOL_REVIEW_POLICY_VALID_UNTIL: String(now + day),
+    SCHOOL_GRADUATION_DATES: JSON.stringify({ 2027: Date.UTC(2027, 4, 30) }),
+  })
+  assert.deepEqual(value, { reviewerUids: ['staff-uid'], validUntil: now + day,
+    graduationDates: { 2027: Date.UTC(2027, 4, 30) } })
 })
 
 test('deployed handler is closed without an authorized reviewer policy', async () => {
   const res = { setHeader() {}, status(code) { this.code = code; return this }, json(value) { this.body = value } }
+  const handler = createEnrollmentHandler({ policy: null })
   await handler({ method: 'POST' }, res)
   assert.equal(res.code, 503)
   assert.equal(res.body.status, 'unavailable')

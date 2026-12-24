@@ -220,34 +220,50 @@ commits or failed deletes can leave assets behind. Reconcile kinda/preview
 against previewPhotoDrafts after testing. Require durable cleanup, erasure,
 moderation and retention review before expanding beyond this test.
 
-### Age and enrollment review (not enabled for live accounts)
+### Age and enrollment review (manual Skyward screenshot workflow)
 
-The Review tab uses /api/enrollment. The default handler returns unavailable
-before opening Firebase. Never accept evidence or a reviewer UID from a browser.
-Use only synthetic fixtures until authorized school access, reviewer scope,
-consent, data retention and the launch checklist are approved.
+The student account's Review tab submits a private JPEG, PNG or WebP Skyward
+screenshot (maximum 1.5 MB) after the existing identity/photo review is approved.
+The screenshot is never placed in a public image host or profile. It is split
+across three Firestore subdocuments under `enrollmentReviews/{uid}` to stay
+below Firestore's document-size limit. Firestore client access remains denied.
 
-1. After photo approval a verified student with a complete private profile may
-   request a check. A pending enrollmentReviews/{uid} request expires logically
-   after seven days. This is not physical deletion; establish retention before use.
-2. The same non-student Firebase moderator signs in with the existing
-   verificationReviewer claim in both token and current account. The queue
-   exposes opaque IDs, not records. Check requests are bound to a request ID.
-3. Only staff explicitly authorized for this purpose may use the manual
-   Skyward comparison. The default endpoint remains disabled. The trusted
-   server policy requires reviewerUids (existing staff UIDs), validUntil
-   and graduationDates (school-approved year to UTC cutoff milliseconds).
-   No student-supplied records, screenshots, IDs, credentials or uploads.
-   Opening one request returns only the comparison fields and a five-minute
-   reviewer-bound ticket. Check both names, student email, birth date,
-   campus, active status and graduation year against the live authorized
-   record. Select Unable to confirm if any item is missing or uncertain.
-   No automated lookup occurs. Legacy pending requests without a binding
-   must expire and be resubmitted.
-4. The transaction rechecks the request and profile, preserves holds and records
-   reviewedBy from the moderator session. Evidence expires at the earliest of
-   90 days, policy validity or graduation. Unconfirmed checks allow retry after
-   a day. A positive result does not publish a profile or enable interaction.
-5. Before activation, test real permission revocation, school withdrawal,
-   changes to account email, deletion and expiry in isolated staging. Establish
-   a live revocation feed and audit retention; a snapshot is not ongoing proof.
+The separate moderator site's Age & enrollment queue calls `/api/enrollment`
+through its same-origin gateway. A moderator must have the existing
+`verificationReviewer` custom claim on both the verified token and current
+Firebase user, and their UID must be explicitly listed in `SCHOOL_REVIEWER_UIDS`.
+The moderator inspects the screenshot and account fields, then confirms name,
+account email, date of birth, Allen High campus, current enrollment and the
+school-approved graduation year. The server calculates the 14–18 age rule from
+the private profile date of birth; the browser cannot submit or override age,
+campus or eligibility evidence. Approval writes `verifiedEligibility` only;
+it does not publish a discoverable profile or enable discovery/messaging.
+
+Configure these server-only variables on the student site's Production
+project after staff authorization and cutoff dates have been approved:
+
+- `SCHOOL_REVIEWER_UIDS`: comma-separated Firebase Auth UIDs of school-approved
+  reviewers. Do not use email addresses or expose this variable to the browser.
+- `SCHOOL_REVIEW_POLICY_VALID_UNTIL`: UTC epoch milliseconds when the policy
+  expires.
+- `SCHOOL_GRADUATION_DATES`: JSON object mapping each approved graduation year
+  to its UTC epoch-millisecond cutoff. Example shape: `{"2027": 1811635200000}`;
+  use school-approved dates, not the illustrative value in this document.
+
+If any variable is absent or malformed, `/api/enrollment` remains unavailable.
+The reviewer must also retain the existing Firebase `verificationReviewer`
+custom claim. The student upload requires the existing identity/photo review
+approval; neither approval substitutes for the other.
+
+Screenshot parts expire after seven days and are deleted when a reviewer
+records approve/decline or when an expired request is revisited by the student
+or moderator queue. Keep the moderator session short-lived; screenshot bytes
+are held in memory only for the active review and the object URL is revoked
+when the case closes. Review decisions retain reviewer UID and timestamp.
+
+This is a manual evidence-review process, not a direct Skyward integration or
+cryptographic proof of a school record. Staff must compare the screenshot with
+the authorized school source and reject anything uncertain. Do not collect
+Skyward passwords, full report cards, or unrelated student records. Set a
+school-approved retention, consent, appeal and incident-response policy before
+production collection. Daily Seven remains closed independently.

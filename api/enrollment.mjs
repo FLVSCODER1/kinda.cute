@@ -1,13 +1,11 @@
-import { getFirebaseAccountService } from '../server/firebase-admin.mjs'
 import { FirebaseIdentityError } from '../server/firebase-identity.mjs'
-import { enrollmentWorkflow } from '../server/enrollment-review.mjs'
+import { enrollmentPolicyFromEnvironment, enrollmentWorkflow } from '../server/enrollment-review.mjs'
 
-export function createEnrollmentHandler({ policy, getService = getFirebaseAccountService } = {}) {
+export function createEnrollmentHandler({ policy = enrollmentPolicyFromEnvironment(), getService = async () => (await import('../server/firebase-admin.mjs')).getFirebaseAccountService() } = {}) {
   return async (req, res) => {
     res.setHeader('Cache-Control', 'no-store')
     res.setHeader('Cross-Origin-Resource-Policy', 'same-origin')
     const reply = (code, status) => res.status(code).json({ status })
-    // No production checks until school authorization and staging review.
     if (!policy) return reply(503, 'unavailable')
     if (!['POST', 'GET'].includes(req.method)) return reply(405, 'invalid')
     if (req.headers['sec-fetch-site'] === 'cross-site' ||
@@ -19,7 +17,7 @@ export function createEnrollmentHandler({ policy, getService = getFirebaseAccoun
     if (req.method === 'POST' && (req.headers['content-type']?.split(';')[0] !== 'application/json' ||
         !input || typeof input !== 'object' || Array.isArray(input))) return reply(400, 'invalid')
     try {
-      const service = getService()
+      const service = await getService()
       const run = enrollmentWorkflow({ ...service, policy })
       const result = await run(token, input)
       if (!result) return reply(403, 'denied')
@@ -31,5 +29,5 @@ export function createEnrollmentHandler({ policy, getService = getFirebaseAccoun
   }
 }
 
-export const config = { api: { bodyParser: { sizeLimit: '1kb' } } }
+export const config = { api: { bodyParser: { sizeLimit: '3mb' } } }
 export default createEnrollmentHandler()

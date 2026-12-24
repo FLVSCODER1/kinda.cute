@@ -449,42 +449,89 @@ async function submitVerificationRequest() {
 }
 
 let enrollmentVersion = 0
+const enrollmentUpload = document.querySelector('#enrollment-upload')
+const enrollmentScreenshot = document.querySelector('#enrollment-screenshot')
+const enrollmentConsent = document.querySelector('#enrollment-consent')
+const enrollmentSubmit = document.querySelector('#request-enrollment')
+function updateEnrollmentSubmit() {
+  enrollmentSubmit.hidden = !enrollmentScreenshot.files?.[0] || !enrollmentConsent.checked
+}
+enrollmentScreenshot.addEventListener('change', updateEnrollmentSubmit)
+enrollmentConsent.addEventListener('change', updateEnrollmentSubmit)
 async function schoolCheck(action = null) {
   const version = ++enrollmentVersion
   const output = document.querySelector('#enrollment-status')
-  const request = document.querySelector('#request-enrollment')
-  request.hidden = true
-  output.textContent = 'Checking availability…'
+  enrollmentUpload.hidden = true
+  enrollmentSubmit.disabled = true
+  output.textContent = 'Checking verification status…'
   try {
+    let payload = action
+    if (action?.action === 'request') {
+      const file = enrollmentScreenshot.files?.[0]
+      if (!file || !['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 1_500_000) {
+        output.textContent = 'Choose a JPEG, PNG or WebP screenshot no larger than 1.5 MB.'
+        enrollmentUpload.hidden = false
+        updateEnrollmentSubmit()
+        return
+      }
+      if (!enrollmentConsent.checked) {
+        output.textContent = 'Please confirm that you agree to submit the screenshot for review.'
+        enrollmentUpload.hidden = false
+        updateEnrollmentSubmit()
+        return
+      }
+      output.textContent = 'Preparing your private submission…'
+      const dataUrl = await new Promise((resolve, reject) => {
+        const reader = new FileReader()
+        reader.onload = () => resolve(reader.result)
+        reader.onerror = () => reject(new Error('Could not read screenshot.'))
+        reader.readAsDataURL(file)
+      })
+      payload = { action: 'request', screenshot: { mime: file.type, data: String(dataUrl).split(',')[1] } }
+    }
     const response = await fetch('/api/enrollment', {
-      method: action ? 'POST' : 'GET',
+      method: payload ? 'POST' : 'GET',
       headers: { Authorization: 'Bearer ' + idToken, 'Content-Type': 'application/json' },
       cache: 'no-store',
-      ...(action ? { body: JSON.stringify(action) } : {}),
+      ...(payload ? { body: JSON.stringify(payload) } : {}),
     })
     const data = await response.json()
     if (version !== enrollmentVersion) return
     if (response.status === 401) return clearSession('Please sign in again.')
     if (!response.ok) {
       output.textContent = data.status === 'unavailable'
-        ? 'School checks are not available yet. No documents or additional photos are needed.'
-        : 'Check unavailable. A complete private profile and approved photo review are required.'
+        ? 'School verification is not configured yet. Please contact the school team.'
+        : 'Could not submit or check your request. Confirm your identity review is approved and try again.'
       return
     }
     const labels = {
-      available: 'After photo approval, request a comparison of your name, birthday and school email with authorized school records.',
-      pending: 'School check requested. A reviewer will check your age and enrollment.',
-      unconfirmed: 'We could not confirm your records. You can request another check now.',
-      cooldown: 'We could not confirm your records. Try again 24 hours after the decision.',
-      verified: 'Age and current enrollment confirmed. Discovery still requires a separate moderation review.',
+      identity_required: 'Complete the existing photo identity review first. It is separate from age and enrollment verification.',
+      available: 'Your identity review is approved. Upload a current Skyward screenshot for the school staff to review.',
+      pending: 'Your screenshot was submitted privately. An authorized school reviewer will check your age and current enrollment.',
+      unconfirmed: 'The reviewer could not confirm the information. You can submit a new screenshot after the 24-hour review cooldown.',
+      cooldown: 'A new submission is available 24 hours after the last decision.',
+      verified: 'Age and current enrollment were approved by a school reviewer. This does not by itself enable discovery or interaction.',
     }
-    output.textContent = labels[data.status] || 'School check unavailable.'
-    request.hidden = !['available', 'unconfirmed'].includes(data.status)
+    output.textContent = labels[data.status] || 'School verification status unavailable.'
+    enrollmentUpload.hidden = !['available', 'unconfirmed'].includes(data.status)
+    enrollmentSubmit.hidden = true
+    enrollmentSubmit.disabled = false
+    if (data.status === 'pending' || data.status === 'verified') {
+      enrollmentScreenshot.value = ''
+      enrollmentConsent.checked = false
+    }
+    updateEnrollmentSubmit()
   } catch {
-    if (version === enrollmentVersion) output.textContent = 'Unable to reach the school check service.'
+    if (version === enrollmentVersion) {
+      output.textContent = 'Unable to reach the school verification service. Your selected screenshot has not been confirmed as submitted.'
+      enrollmentUpload.hidden = false
+      updateEnrollmentSubmit()
+    }
+  } finally {
+    if (version === enrollmentVersion) enrollmentSubmit.disabled = false
   }
 }
-document.querySelector('#request-enrollment').addEventListener('click', () => schoolCheck({ action: 'request' }))
+enrollmentSubmit.addEventListener('click', () => schoolCheck({ action: 'request' }))
 
 const views = document.querySelectorAll('.home-nav button')
 const reviewView = document.querySelector('#review-view')

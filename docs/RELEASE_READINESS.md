@@ -34,6 +34,7 @@ with no fictional or peer profiles while the pilot is closed.
   is returned, and it is not used as eligibility evidence
 - Weighted Daily Seven ranking that fails closed on missing trusted eligibility,
   peer-age compatibility, opt-in, or moderation approval
+- Private Skyward screenshot submission and separate age/enrollment staff queue, with reviewer-bound decisions and evidence deletion on decision/expiry.
 - Optional one-time photo challenge and manually reviewed identity-match queue,
   restricted to admin-provisioned Firebase reviewer claims; original capture
   metadata is preserved only while pending, then the photo is deleted
@@ -46,8 +47,7 @@ the deployed project.
 
 ## Required before live enrollment
 
-1. Approve manual school-record review, staff scope, cutoff dates and expiry
-   policy before activating the disabled endpoint. A self-reported birthday
+1. Configure the manual Skyward review policy with school-approved reviewer UIDs, cutoff dates, retention, consent, appeal and staff scope before collecting real submissions. A self-reported birthday
    or photo match alone cannot confirm age or enrollment.
 2. Add a server-side publisher for `discoverableProfiles` that requires current
    eligibility, explicit opt-in, and moderation approval. Never query private
