@@ -105,7 +105,7 @@ const requestTopics = {
   safety: ['Harassment', 'Impersonation', 'Threat or immediate danger', 'Unwanted contact', 'Other safety concern'],
   appeal: ['Photo decision', 'Enrollment decision', 'Account restriction'],
   privacy: ['Exposed information', 'Data correction', 'Stored evidence', 'Other privacy concern'],
-  support: ['Account access', 'Technical issue', 'Other support'],
+  support: ['Account access', 'Suspend changes for account recovery', 'Technical issue', 'Other support'],
 }
 function resetTopic() {
   urgentNotice.hidden = true
@@ -218,6 +218,10 @@ updateConnection()
 const recover = document.querySelector('#recover-password')
 recover.onclick = async () => {
   const field = accountForm.elements.email
+  if (!navigator.onLine) {
+    accountStatus.textContent = 'Reconnect before requesting a password reset.'
+    return
+  }
   if (!field.reportValidity() || !confirm('Request a password reset email for ' + field.value.trim() + '?')) return
   const epoch = sessionVersion
   recover.disabled = true
@@ -227,12 +231,14 @@ recover.onclick = async () => {
     const response = await fetch('/api/session', {
       method: 'POST', cache: 'no-store', redirect: 'error',
       headers: { 'Content-Type': 'application/json' },
+      signal: AbortSignal.timeout(15000),
       body: JSON.stringify({ action: 'recover', email: field.value.trim() }),
     })
     if (epoch !== sessionVersion || idToken || authMode !== 'signin') return
     accountStatus.textContent = response.ok
       ? 'If your school email is registered, check your inbox and spam folder for a reset link.'
-      : response.status === 400 ? 'Enter your student.allenisd.org email.' : 'Recovery unavailable. Try later.'
+      : response.status === 429 ? 'Too many requests. Wait before requesting another link.'
+        : response.status === 400 ? 'Enter your student.allenisd.org email.' : 'Recovery unavailable. Try later.'
   } catch {
     if (epoch === sessionVersion && !idToken) accountStatus.textContent = 'Recovery unavailable. Try later.'
   } finally {
@@ -323,6 +329,13 @@ function clearSession(message = '') {
   photoController?.abort()
   photoController = null
   photoProcessing = false
+  if (idToken && navigator.onLine) {
+    void fetch('/api/privacy', { method: 'POST', keepalive: true, redirect: 'error', cache: 'no-store',
+      headers: { Authorization: 'Bearer ' + idToken, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'end-current' }) }).catch(() => {})
+  }
+  for (const id of ['app-sessions','admin-updates','notice-history']) document.getElementById(id).replaceChildren()
+  document.querySelector('#admin-updates').hidden = true
   idToken = ''
   clearTimeout(idleTimer)
   idleDeadline = 0
@@ -805,6 +818,7 @@ function selectView(view) {
     resetErase()
     for (const section of privacyPanel.querySelectorAll('details')) section.open = false
   }
+  if (view === 'settings') void privacyRequest()
   dailySevenPanel.dataset.view = view
   document.querySelector('#daily-seven-title').hidden = view !== 'settings'
   for (const button of views) {
@@ -1123,6 +1137,46 @@ if ('serviceWorker' in navigator) {
 }
 
 window.addEventListener('pagehide', () => clearSession())
+const acknowledge = document.querySelector('#record-notice')
+acknowledge.onclick = () => {
+  if (confirm('Save your acknowledgment of privacy notice version 1 to your account?'))
+    void privacyRequest({ action: 'acknowledge', version: '1' })
+}
+function showReceipts(history = []) {
+  document.querySelector('#notice-history').textContent = history.map(row =>
+    'Notice v' + row.version + ' acknowledged ' + new Date(row.at).toLocaleString()).join(' · ') || 'No saved acknowledgments.'
+  acknowledge.hidden = history.some(row => row.version === '1')
+}
+function showAccountActivity(data) {
+  showReceipts(data.history)
+  const list = document.querySelector('#app-sessions')
+  list.replaceChildren()
+  for (const row of data.sessions || []) {
+    const item = document.createElement('p')
+    item.textContent = (row.current ? 'This session' : 'Other session') + ' · started ' +
+      new Date(row.started).toLocaleString() + ' · expires ' + new Date(row.until).toLocaleTimeString()
+    if (!row.current) {
+      const end = document.createElement('button')
+      end.type = 'button'
+      end.textContent = 'End session'
+      end.onclick = () => {
+        if (confirm('End this app session?')) void privacyRequest({ action: 'end-session', session: row.id })
+      }
+      item.append(end)
+    }
+    list.append(item)
+  }
+  const notes = document.querySelector('#admin-updates')
+  const messages = []
+  const others = data.sessions?.filter(row => !row.current).length
+  if (others) messages.push('Other unexpired sessions · ' + others + '. Check Account security if you only signed in here.')
+  if (data.restrictedUntil) messages.push('Staff paused changes until ' + new Date(data.restrictedUntil).toLocaleString() + '. You can appeal under Privacy & help.')
+  for (const row of data.requests) {
+    if (row.reply || row.state === 'escalated') messages.push(row.kind + ' · ' + (row.reply || 'Escalated for review.'))
+  }
+  notes.hidden = !messages.length
+  notes.textContent = messages.join(' • ')
+}
 async function privacyRequest(input) {
   if (!idToken || privacyBusy) return
   if (!navigator.onLine) {
@@ -1159,6 +1213,17 @@ async function privacyRequest(input) {
       return
     }
     if (!response.ok) throw new Error()
+    if (input?.action === 'acknowledge') {
+      if (!Array.isArray(data.history)) throw new Error()
+      showReceipts(data.history)
+      helpStatus.textContent = 'Acknowledgment saved.'
+      return
+    }
+    if (input?.action === 'end-session') {
+      if (data.status !== 'ended') throw new Error()
+      queueMicrotask(() => { if (epoch === sessionVersion) void privacyRequest() })
+      return
+    }
     if (Object.hasOwn(data, 'pausedUntil')) reflectPause(data.pausedUntil)
     if (['pause-changes','resume-changes'].includes(input?.action)) {
       if (!Object.hasOwn(data, 'pausedUntil')) throw new Error()
@@ -1200,8 +1265,11 @@ async function privacyRequest(input) {
     if (input?.preferences) {
       helpStatus.textContent = 'Notification preferences saved.'
     } else if (!input) {
+      showAccountActivity(data)
       const deletion = data.requests.find(row => row.kind === 'deletion')
-      deletionStatus.textContent = deletion ? 'Request status · ' + deletion.state : ''
+      deletionStatus.textContent = deletion ? 'Request status · ' + deletion.state + ' · ' +
+        new Date(deletion.updated || deletion.created).toLocaleString() +
+        (deletion.state === 'reviewed' ? '. Review alone does not confirm erasure.' : '. Awaiting staff follow-up.') : ''
       deletionButton.hidden = Boolean(deletion && deletion.state !== 'reviewed')
       for (const row of data.requests) {
         const item = document.createElement('li')

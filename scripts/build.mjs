@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto'
+import { readdir } from 'node:fs/promises'
 import { copyFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -52,7 +54,7 @@ export async function build(destination, environment) {
     : [...appFiles, ...pwaFiles]
   await rm(destination, { recursive: true, force: true })
   await mkdir(destination, { recursive: true })
-  for (const file of files) {
+  await Promise.all(files.map(async file => {
     const name =
       ({
         'public/closed.html': 'index.html',
@@ -61,7 +63,7 @@ export async function build(destination, environment) {
         'preview/index.html': 'lab.html',
       })[file] || file.split('/').at(-1)
     await copyFile(resolve(root, file), resolve(destination, name))
-  }
+  }))
   // Shadow roots isolate original card styles from account setup and review.
   const css = await readFile(resolve(root, 'public/app.css'), 'utf8')
   await writeFile(resolve(destination, 'cards.css'), css.replaceAll(':root.dark', ':host(.dark)').replaceAll(':root', ':host') + `
@@ -88,10 +90,17 @@ export async function build(destination, environment) {
       }))`))
   }
   const worker = await readFile(resolve(destination, 'service-worker.js'), 'utf8')
+  // A rollback must invalidate an incompatible cached shell too.
+  const hash = createHash('sha256')
+  const names = (await readdir(destination)).sort()
+  const assets = await Promise.all(names.map(name => readFile(resolve(destination, name))))
+  names.forEach((name, index) => hash.update(name).update(assets[index]))
+  const revision = hash.digest('hex').slice(0, 16)
   const previewAssets = preview ? ['/deck.mjs', '/samples.html', '/samples.mjs'] : []
   await writeFile(
     resolve(destination, 'service-worker.js'),
-    worker.replace('const PREVIEW_ASSETS = []', 'const PREVIEW_ASSETS = ' + JSON.stringify(previewAssets)),
+    worker.replace('kinda-app-shell-v17', 'kinda-app-shell-v17-' + revision)
+      .replace('const PREVIEW_ASSETS = []', 'const PREVIEW_ASSETS = ' + JSON.stringify(previewAssets)),
   )
   console.log('Built', preview ? 'synthetic protected preview' : 'account-enabled mobile app shell')
 }

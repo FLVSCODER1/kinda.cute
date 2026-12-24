@@ -1,3 +1,4 @@
+import { registerSession } from './session-ledger.mjs'
 import { prompts as cardPrompts } from '../public/customize.mjs'
 import { hasContact } from '../public/safety.mjs'
 import { clean, key } from '../public/interests.mjs'
@@ -161,6 +162,9 @@ export function createAccountService({ auth, store, clock = Date.now }) {
     }
 
     const now = clock()
+    if (await registerSession(auth, claims, idToken, now) === false) {
+      throw new AccountError(401, 'Sign in again to continue.')
+    }
     if (!(await store.consumeRateLimit(claims.uid, now, REQUEST_LIMIT, WINDOW_MS))) {
       throw new AccountError(429, 'Too many requests. Try again shortly.')
     }

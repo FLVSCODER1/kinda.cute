@@ -1,3 +1,4 @@
+import { active, revokeSession } from '../server/session-ledger.mjs'
 import { assignment, appendEvent, timeline, updateCase, validDecision } from '../server/case-management.mjs'
 import { emergencyPaused } from '../server/emergency.mjs'
 import { notificationPreferences } from '../server/notifications.mjs'
@@ -10,7 +11,7 @@ const topics = {
   safety: ['Harassment', 'Impersonation', 'Threat or immediate danger', 'Unwanted contact', 'Other safety concern'],
   appeal: ['Photo decision', 'Enrollment decision', 'Account restriction'],
   privacy: ['Exposed information', 'Data correction', 'Stored evidence', 'Other privacy concern'],
-  support: ['Account access', 'Technical issue', 'Other support'],
+  support: ['Account access', 'Suspend changes for account recovery', 'Technical issue', 'Other support'],
 }
 const safeId = value => typeof value === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(value)
 const day = 86400000
@@ -76,12 +77,23 @@ export function privacyHandler(getService = async () =>
             const started = doc.data().started
             return !Number.isSafeInteger(started) || now - started >= 900000
           }).length
+          const references = pending.docs.slice(0, 25).map(doc => cases.doc(doc.id + '-deletion'))
+          const links = references.length ? await db.getAll(...references) : []
+          const mismatches = links.filter((doc, index) => {
+            const row = doc.data()
+            const lock = pending.docs[index]
+            return row?.owner !== lock.id || row?.state !== 'erasing' || row?.version !== lock.data().id
+          }).length
+          const integrity = { checked: links.length, mismatches }
           const closures = { stalled, capped: pending.docs.length === 101 }
           await audit.add(record('maintenance-read', null))
-          if (!report) return send({ state: 'unknown', closures })
+          if (!report) return send({ state: 'unknown', closures, integrity })
           const { state, mode, started, finished, records, fullBatch } = report
           const stale = state === 'running' ? now - started > 300000 : now - finished > 36 * 3600000
-          return send({ state, mode, started, finished, records, fullBatch, stale, closures })
+          const recovered = report.recovery
+          const recovery = recovered ? { completed: recovered.completed, failed: recovered.failed,
+            blocked: recovered.blocked, capped: recovered.capped } : null
+          return send({ state, mode, started, finished, records, fullBatch, stale, closures, integrity, recovery })
         }
         if (fields === 'action' && input.action === 'history') {
           const result = await audit.orderBy('at', 'desc').limit(100).get()
@@ -109,14 +121,21 @@ export function privacyHandler(getService = async () =>
             if (closed && !(row.updated > now - 30 * day)) return []
             return [{ uid: owner, ...publicCase(row), version, id: doc.id,
               ...(row.dangerReported === true ? { dangerReported: true } : {}),
+              ...(row.suspendedUntil > now ? { suspendedUntil: row.suspendedUntil } : {}),
               assignment: assignment(row, uid, now), events: timeline(row, now) }]
           }).sort((a,b) => Number(b.kind === 'safety') - Number(a.kind === 'safety') || a.created - b.created)
           await audit.add(record(closed ? 'resolved-list' : 'privacy-list', null))
           return send({ requests, next: rows.docs.length > 100 ? rows.docs[99].id : null })
         }
         if (!validDecision(input)) return fail(400)
+        const sensitive = ['suspend','reinstate'].includes(input.action)
+        if (sensitive && !recentlyAuthenticated(claims, now)) {
+          await audit.add(record('restriction-denied', null))
+          return fail(403)
+        }
         const ref = cases.doc(input.id)
         const ok = await updateCase({ db, ref, input, uid, now, audit, record })
+        if (!ok && sensitive) await audit.add(record('restriction-denied', null))
         return ok ? send({ status: input.action }) : fail(409)
       }
       if (fields === 'action' && ['export', 'signout-all', 'erase'].includes(input.action)) {
@@ -130,6 +149,31 @@ export function privacyHandler(getService = async () =>
             h['x-confirm-erasure'] !== 'DELETE') return fail(403)
         const status = await eraseOwnAccount({ db, auth }, actor, now)
         return send({ status })
+      }
+      if (fields === 'action' && input.action === 'end-current' && actor.session) {
+        await revokeSession(db, uid, actor.session, now)
+        return send({ status: 'ended' })
+      }
+      const receipts = db.collection('privacyReceipts').doc(uid)
+      const sessions = db.collection('appSessions').doc(uid)
+      const restriction = db.collection('staffHolds').doc(uid)
+      if (fields === 'action,session' && input.action === 'end-session' &&
+          typeof input.session === 'string' && /^[a-f0-9]{64}$/.test(input.session)) {
+        if (actor.session !== input.session && !recentlyAuthenticated(claims, now)) {
+          return res.status(403).json({ status: 'reauthenticate' })
+        }
+        return await revokeSession(db, uid, input.session, now) ? send({ status: 'ended' }) : fail(409)
+      }
+      if (fields === 'action,version' && input.action === 'acknowledge' && input.version === '1') {
+        const history = await db.runTransaction(async tx => {
+          await ensureWritable(tx, db, uid)
+          const rows = (await tx.get(receipts)).data()?.history || []
+          if (rows.some(row => row.version === input.version)) return rows
+          const history = [...rows.slice(-19), { version: input.version, at: now }]
+          tx.set(receipts, { history })
+          return history
+        })
+        return send({ history })
       }
       const pause = db.collection('changePauses').doc(uid)
       if (fields === 'action' && ['pause-changes','resume-changes'].includes(input.action)) {
@@ -162,10 +206,14 @@ export function privacyHandler(getService = async () =>
       }
       const own = kind => cases.doc(uid + '-' + kind)
       if (!input) {
-        const [settings, hold, ...rows] = await db.getAll(db.collection('notificationSettings').doc(uid), pause, ...kinds.map(own))
+        const [settings, hold, receipt, ledger, staffHold, ...rows] = await db.getAll(db.collection('notificationSettings').doc(uid), pause, receipts, sessions, restriction, ...kinds.map(own))
         const preferences = notificationPreferences(settings.data())
         const until = hold.data()?.until
-        return send({ preferences, pausedUntil: until > now ? until : null, requests: rows.flatMap(doc => {
+        return send({ preferences, history: receipt.data()?.history || [],
+          restrictedUntil: staffHold.data()?.until > now ? staffHold.data().until : null,
+          sessions: active(ledger.data()?.rows, now).filter(row => !row.revoked)
+            .map(({ id, started, until }) => ({ id, started, until, current: id === actor.session })),
+          pausedUntil: until > now ? until : null, requests: rows.flatMap(doc => {
           const row = doc.data()
           return row?.owner === uid && (!row.expiresAt || row.updated + 30 * day > now)
             ? [{ ...publicCase(row), events: timeline(row, now) }] : []

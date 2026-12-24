@@ -76,3 +76,9 @@ A completed profile opens Discover directly. Check tap, swipe, keyboard,
 reduced motion, card reveal, edit/save and sign-out on the protected preview.
 Existing practice answers remain private and editable under Me.
 No sample profiles ship in production.
+
+## Account safeguards rollback
+
+Before deployment, retain the last verified versions of both apps and their configuration. Test the candidate with synthetic data. Run Node tests and builds in both directories. Check the student service worker revision and the moderator client mode. The automated rebuild tests cover production, preview and production again. Browser checks exercise the offline shell. The initial compressed size budget covers the student HTML, main JavaScript and CSS only.
+
+If a regression appears, pause sensitive operations, disable scheduled apply and retries, and drain in-flight workers. Preserve closure markers, session revocations, staff holds and the audit log. Never restore a build that ignores active revocations or restrictions while serving traffic. Keep the service paused until the compatible version has passed fresh-session, revoked-session, hold, erasure and cache checks. Restore both projects to compatible versions. Verify configuration and the installed worker on a previously used browser. Reconcile outstanding closures before reopening. A code rollback cannot reverse deleted data.

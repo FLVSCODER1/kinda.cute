@@ -88,7 +88,7 @@ test('public build includes account creation; synthetic demo stays in protected 
       assert.equal(icon.readUInt32BE(20), size)
     }
     const worker = await readFile(join(out, 'service-worker.js'), 'utf8')
-    assert.match(worker, /kinda-app-shell-v16/)
+    assert.match(worker, /kinda-app-shell-v17-[0-9a-f]{16}/)
     assert.match(worker, /self\.skipWaiting\(\)/)
     assert.doesNotMatch(worker, /samples\.mjs|deck\.mjs/)
     assert.ok(worker.includes("url.pathname.startsWith('/api/')"))
@@ -145,4 +145,24 @@ test('the first demo pack uses all three gallery stories without changing the ot
     assert.equal(story.match(/data:image\/webp;base64,/g).length, 1)
     assert.doesNotMatch(story, /<script|data-action=|<form|<a |<i>/i)
   }
+})
+
+test('release and rollback generate repeatable, isolated offline caches within the initial transfer budget', async t => {
+  const { gzipSync } = await import('node:zlib')
+  const out = await mkdtemp(join(tmpdir(), 'kinda-release-'))
+  t.after(() => rm(out, { recursive: true, force: true }))
+  async function revision(env) {
+    await build(out, env)
+    const worker = await readFile(join(out, 'service-worker.js'), 'utf8')
+    return worker.match(/kinda-app-shell-v17-[0-9a-f]{16}/)[0]
+  }
+  const initial = await revision('production')
+  assert.notEqual(await revision('preview'), initial)
+  assert.equal(await revision('production'), initial)
+  const sizes = await Promise.all(['index.html','app.mjs','app.css'].map(async name =>
+    gzipSync(await readFile(join(out, name))).length))
+  assert.ok(sizes.reduce((a,b) => a + b, 0) < 40000)
+  const config = JSON.parse(await readFile(new URL('../vercel.json', import.meta.url)))
+  assert.ok(config.buildCommand.startsWith('node --test &&'))
+  assert.deepEqual(config.crons, [{ path: '/api/retention', schedule: '0 9 * * *' }])
 })

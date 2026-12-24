@@ -19,7 +19,7 @@ export function validDecision(input) {
       typeof input.version !== 'string' || !/^[\w-]{1,128}$/.test(input.version)) return false
   const fields = Object.keys(input).sort().join()
   if (fields === 'action,id,reply,version') return input.action === 'reviewed' && replies.has(input.reply)
-  return fields === 'action,id,version' && ['claim','release','escalated','reviewed'].includes(input.action)
+  return fields === 'action,id,version' && ['claim','release','escalated','reviewed','suspend','reinstate'].includes(input.action)
 }
 
 export function assignment(row, uid, now) {
@@ -48,6 +48,8 @@ export async function updateCase({ db, ref, input, uid, now, audit, record }) {
         (action === 'claim' && assigned !== 'available')) return false
 
     // An appeal must not be resolved or reserved by the original decision maker.
+    if (row.kind === 'appeal' && row.topic === 'Account restriction' &&
+        (await tx.get(db.collection('staffHolds').doc(row.owner))).data()?.actor === uid) return false
     const source = row.kind === 'appeal' && decisionSource.get(row.topic)
     if (source && ['claim', 'reviewed'].includes(action)) {
       const decision = (await tx.get(db.collection(source).doc(row.owner))).data()
@@ -56,7 +58,26 @@ export async function updateCase({ db, ref, input, uid, now, audit, record }) {
     if (['unchanged','recheck'].includes(input.reply) && row.kind !== 'appeal') return false
     if (input.reply === 'safety' && row.kind !== 'safety') return false
     const patch = { updated: now, version: randomUUID(), events: appendEvent(row, action, now) }
-    if (action === 'claim') {
+    if (['suspend','reinstate'].includes(action)) {
+      if ((await tx.get(db.collection('accountClosures').doc(row.owner))).data()) return false
+      if (assigned !== 'mine' || !/^[\w-]{1,128}$/.test(row.owner)) return false
+      const hold = db.collection('staffHolds').doc(row.owner)
+      const prior = (await tx.get(hold)).data()
+      const requested = row.kind === 'support' && row.topic === 'Suspend changes for account recovery'
+      const appeal = row.kind === 'appeal' && row.topic === 'Account restriction'
+      if (action === 'suspend') {
+        if (!requested || prior?.until > now || row.suspendedUntil) return false
+        patch.suspendedUntil = now + day
+        tx.set(hold, { until: now + day, actor: uid, expiresAt: new Date(now + day) })
+      } else {
+        if ((!requested && !appeal) || !(prior?.until > now) || prior.actor === uid) return false
+        tx.delete(hold)
+        patch.suspendedUntil = null
+      }
+      patch.assignee = null
+      patch.leaseUntil = 0
+      patch.reply = action === 'suspend' ? 'Staff paused profile and verification changes for 24 hours.' : 'Staff lifted the restriction.'
+    } else if (action === 'claim') {
       patch.assignee = uid
       patch.leaseUntil = now + lease
     } else {

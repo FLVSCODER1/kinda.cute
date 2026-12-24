@@ -20,7 +20,9 @@ export class ChangesPaused extends Error {
 
 export async function ensureChangesAllowed(tx, db, uid, now) {
   await ensureWritable(tx, db, uid)
-  const hold = (await tx.get(db.collection('changePauses').doc(uid))).data()
+  const [personal, staff] = await Promise.all(['changePauses','staffHolds'].map(name => tx.get(db.collection(name).doc(uid))))
+  const hold = personal.data()
+  if (staff.data()?.until > now) throw new ChangesPaused()
   if (hold && (!Number.isSafeInteger(hold.until) || hold.until > now)) throw new ChangesPaused()
 }
 
@@ -41,13 +43,14 @@ export async function exportAccount({ db, store }, actor, now) {
   const ref = name => db.collection(name).doc(uid)
   const [profile, snapshots] = await Promise.all([
     store.getProfile(uid),
-    db.getAll(ref('notificationSettings'), ref('identityVerificationRequests'), ref('enrollmentReviews'),
+    db.getAll(ref('notificationSettings'), ref('identityVerificationRequests'), ref('enrollmentReviews'), ref('privacyReceipts'),
       ...caseKinds.map(kind => db.collection('privacyCases').doc(uid + '-' + kind))),
   ])
-  const [settings, identity, school, ...cases] = snapshots.map(s => s.data())
+  const [settings, identity, school, receipts, ...cases] = snapshots.map(s => s.data())
   const fields = ['displayName', 'firstName', 'lastName', 'birthDate', 'bio', 'interests',
     'photo', 'prompts', 'card', 'discoverable', 'createdAt', 'updatedAt']
   return {
+    acknowledgments: receipts?.history || [],
     exportedAt: new Date(now).toISOString(), email,
     profile: profile ? Object.fromEntries(fields.filter(k => Object.hasOwn(profile, k)).map(k => [k, profile[k]])) : null,
     preferences: notificationPreferences(settings),
@@ -78,6 +81,13 @@ export async function eraseOwnAccount({ db, auth }, actor, now) {
   if (outcome !== 'locked') return outcome
   try {
     await auth.updateUser(uid, { disabled: true })
+    if (user.metadata?.creationTime) {
+      await db.runTransaction(async tx => {
+        const current = (await tx.get(lock)).data()
+        if (current?.state !== 'erasing' || current.id !== id) throw new Error('Closure changed')
+        tx.update(lock, { retry: true, createdAt: user.metadata.creationTime })
+      })
+    }
     await auth.revokeRefreshTokens(uid)
     await removePrimaryRecords(db, uid)
     await auth.deleteUser(uid)
@@ -92,7 +102,7 @@ export async function removePrimaryRecords(db, uid) {
   const ref = name => db.collection(name).doc(uid)
   const batch = db.batch()
   for (const name of ['profiles','previewPhotoDrafts','accountSetup','identityVerificationChallenges',
-    'identityVerificationRequests','enrollmentReviews','verifiedEligibility','discoverableProfiles','notificationSettings','changePauses']) {
+    'identityVerificationRequests','enrollmentReviews','verifiedEligibility','discoverableProfiles','notificationSettings','changePauses','appSessions','privacyReceipts','staffHolds']) {
     batch.delete(ref(name))
   }
   for (const index of ['0','1','2']) {

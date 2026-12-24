@@ -1,3 +1,4 @@
+import { bindSessionStore } from './session-ledger.mjs'
 import { ensureWritable, ensureChangesAllowed } from './privacy-controls.mjs'
 import { cert, getApps, initializeApp } from 'firebase-admin/app'
 import { getAuth } from 'firebase-admin/auth'
@@ -44,6 +45,7 @@ export function getFirebaseAccountService() {
   const app = getAdminApp()
   const db = getFirestore(app)
   const auth = getAuth(app)
+  bindSessionStore(auth, db)
   return { auth, db, store: createAccountStore(db) }
 }
 

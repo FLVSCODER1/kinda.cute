@@ -37,7 +37,9 @@ class Fixture(SimpleHTTPRequestHandler):
             '/api/verification': dict(verification=dict(status='approved')),
             '/api/enrollment': dict(status='available'),
             '/api/daily-seven': dict(availability='pilot_closed', profiles=[]),
-            '/api/privacy': dict(pausedUntil=4102444800000 if action == 'pause-changes' else None, status={'erase': 'deleted', 'signout-all': 'revoked'}.get(action, 'open'),
+            '/api/privacy': dict(history=[dict(version='1',at=1800000000000)] if action == 'acknowledge' else [],
+                                 sessions=[dict(current=True, started=1800000000000, until=1800003600000)],
+                                 pausedUntil=4102444800000 if action == 'pause-changes' else None, status={'erase': 'deleted', 'signout-all': 'revoked'}.get(action, 'open'),
                                  account={'email': 'sample@example.invalid'}, withdrawn=0, preferences=prefs, requests=[
                 dict(kind='privacy', state='open', created=1800000000000)]),
         }.get(self.path, {})).encode())
@@ -89,6 +91,10 @@ with sync_playwright() as p:
         if os.environ.get('SETTINGS_SCREENSHOTS'):
             page.locator('#daily-seven-panel').screenshot(path=f'/workspace/dark-{width}.png')
         page.click('#security-settings summary')
+        page.get_by_text('This session · started',exact=False).wait_for()
+        page.click('#record-notice')
+        page.get_by_text('Acknowledgment saved.',exact=True).wait_for()
+        assert not page.is_visible('#record-notice')
         page.click('#pause-changes')
         page.locator('#resume-changes').wait_for()
         page.click('#resume-changes')
@@ -159,6 +165,9 @@ with sync_playwright() as p:
         page.get_by_text('Signed out after inactivity.').wait_for()
         page.goto(moderator)
         page.click('[data-type=privacy]')
+        page.select_option('[aria-label="Priority"]', '3')
+        page.get_by_text('0 of 1 in this batch').wait_for()
+        page.select_option('[aria-label="Priority"]', '')
         page.select_option('[aria-label="Category"]', 'safety')
         page.get_by_text('0 of 1 in this batch').wait_for()
         page.select_option('[aria-label="Category"]', 'privacy')
@@ -185,6 +194,11 @@ with sync_playwright() as p:
         page.get_by_text('0 of 1 recent events').wait_for()
         page.fill('[aria-label="Search recent events"]','reviewer')
         page.get_by_text('1 of 1 recent events').wait_for()
+        with page.expect_download() as audit_file:
+            page.get_by_text('Export visible audit events', exact=True).click()
+        audit = json.loads(audit_file.value.path().read_text())
+        assert len(audit) == 1 and set(audit[0]) == {'action','actor','at'}
+        audit_file.value.delete()
         page.keyboard.press('Escape')
         assert not page.is_visible('.audit-log')
         page.click("[data-type=maintenance]")

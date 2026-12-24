@@ -1,3 +1,4 @@
+import { registerSession } from './session-ledger.mjs'
 export class FirebaseIdentityError extends Error {
   constructor(status, message) {
     super(message)
@@ -45,6 +46,11 @@ export async function currentFirebaseIdentity(auth, idToken) {
       claims.email.trim().toLowerCase() !== email ||
       claims.email_verified !== true) {
     throw new FirebaseIdentityError(403, 'A current verified account is required.')
+  }
+  if (email.endsWith('@student.allenisd.org')) {
+    const session = await registerSession(auth, claims, idToken)
+    if (session === false) throw new FirebaseIdentityError(401, 'Sign in again to continue.')
+    if (session) return { uid: claims.uid, email, claims, user, session }
   }
   return { uid: claims.uid, email, claims, user }
 }
