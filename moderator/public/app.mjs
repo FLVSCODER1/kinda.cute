@@ -18,6 +18,7 @@ function button(label, click) {
 }
 function reset(message = '') {
   clearTimeout(timeout)
+  work.removeAttribute('aria-busy')
   work.replaceChildren()
   if (photo) URL.revokeObjectURL(photo)
   photo = null
@@ -82,7 +83,7 @@ function selectFilter(name, options) {
 }
 
 function showHistory(entries) {
-  if (!entries.length) return reset('No recent audit events.')
+  if (!entries.length) return reset('No recent audit events. Refresh to check again.')
   reset()
   const card = node('article')
   const heading = node('h1', 'Recent review activity')
@@ -192,7 +193,9 @@ function showMaintenance(data) {
   timeout = setTimeout(closePrivateView, 300000)
 }
 async function refresh(message = '', after = null) {
-  const id = reset('Loading queue…')
+  const id = reset(type === 'history' ? 'Loading audit history…' :
+    type === 'maintenance' ? 'Checking retention…' : 'Loading queue…')
+  work.setAttribute('aria-busy', 'true')
   pending = []
   for (const tab of tabs) tab.setAttribute('aria-pressed', String(type === tab.dataset.type))
   try {
@@ -242,22 +245,47 @@ function showQueue(message = '') {
   rows.className = 'case-list'
   const summary = node('p')
   summary.setAttribute('role', 'status')
+  const visible = []
+  const empty = node('div')
+  empty.className = 'empty-results'
+  empty.append(node('p', 'No matching cases in this batch.'), button('Clear filters', () => {
+    category.value = state.value = severity.value = ''
+    filter()
+    category.focus()
+  }))
+  function openCase(position) {
+    reset()
+    const selected = visible[position]
+    const back = () => {
+      reset()
+      work.append(card)
+      selected.row.focus()
+      timeout = setTimeout(closePrivateView, 300000)
+    }
+    const next = visible.length > 1 ? () => openCase((position + 1) % visible.length) : null
+    showHelp(selected.item, node('article'), back, next)
+  }
   function filter() {
-    rows.replaceChildren()
+    visible.length = 0
+    const fragment = document.createDocumentFragment()
     let count = 0
-    pending.forEach((item, index) => {
+    pending.forEach(item => {
       if (severity.value && priority(item) !== Number(severity.value)) return
       if (category.value && category.value !== item.kind) return
       if (state.value && ![item.assignment, item.state].includes(state.value)) return
-      const row = button('', () => show(index))
+      const position = visible.length
+      const row = button('', () => openCase(position))
+      visible.push({ item, row })
       row.append(node('b', item.dangerReported ? 'Danger reported · ' + item.topic : item.topic || item.kind), node('small',
         item.state + ' · ' + new Date(item.updated || item.created).toLocaleString()))
       if (type !== 'resolved') row.append(node('span', item.assignment === 'mine' ? 'Mine' :
         item.assignment === 'busy' ? 'Assigned' : 'Available'))
       if (item.state === 'escalated') row.className = 'urgent'
-      rows.append(row)
+      fragment.append(row)
       count++
     })
+    rows.replaceChildren(fragment)
+    empty.hidden = count > 0 || !pending.length
     summary.textContent = count + ' of ' + pending.length + ' in this batch'
   }
   category.onchange = state.onchange = filter
@@ -274,14 +302,14 @@ function showQueue(message = '') {
   filter()
   card.append(heading)
   if (type !== 'resolved') card.append(workload)
-  card.append(filters, summary, rows)
+  card.append(filters, summary, empty, rows)
   if (nextPage) card.append(button('Next batch', () => refresh('', nextPage)))
   work.append(card)
   heading.focus()
   timeout = setTimeout(closePrivateView, 300000)
 }
 
-function showHelp(item, index, card) {
+function showHelp(item, card, returnToList, next) {
   const heading = node('h1', item.kind + ' · ' + item.state)
   card.append(heading, node('p', 'Account ID · ' + item.uid),
     node('p', 'Received ' + new Date(item.created).toLocaleString()),
@@ -294,7 +322,7 @@ function showHelp(item, index, card) {
     card.append(node('h2', 'Case activity'), history)
   }
   if (item.reply) card.append(node('p', item.reply))
-  const back = button('Back to list', () => showQueue())
+  const back = button('Back to list', returnToList)
   if (item.state === 'reviewed' || item.assignment === 'busy') {
     if (item.assignment === 'busy') card.append(node('p','Another reviewer has this case. Refresh for updates.'))
     card.append(back)
@@ -343,7 +371,7 @@ function showHelp(item, index, card) {
   }
   if (item.state === 'open') actions.append(button('Escalate', () => record('escalated')))
   actions.append(button('Mark reviewed', () => record('reviewed')))
-  if (pending.length > 1) actions.append(button('Next request', () => show((index + 1) % pending.length)))
+  if (next) actions.append(button('Next request', next))
   if (nextPage) actions.append(button('Next batch', () => refresh('', nextPage)))
   card.append(actions)
   work.append(card)
@@ -373,7 +401,6 @@ function show(index, message = '') {
   const item = pending[index]
   if (!item) return reset(message + ' No pending requests.')
   const card = node('article')
-  if (type === 'privacy' || type === 'resolved') return showHelp(item, index, card)
   const school = type === 'school'
   card.append(node('p', 'Request ' + (index + 1) + ' of ' + pending.length),
     node('h1', school ? 'School check · ' + item.requestId.slice(0, 8) : item.displayName || 'Photo review'))
