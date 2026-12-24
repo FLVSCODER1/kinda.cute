@@ -1,3 +1,4 @@
+import { recoverClosures } from '../server/closure-recovery.mjs'
 import { randomUUID, timingSafeEqual } from 'node:crypto'
 import { sweep } from '../server/retention.mjs'
 
@@ -14,6 +15,7 @@ export function retentionHandler({
   env = process.env,
   now = Date.now,
   cleanup = sweep,
+  authentication = async () => (await import('../server/firebase-admin.mjs')).getFirebaseAccountService().auth,
   database = async () => (await import('../server/firebase-admin.mjs')).getFirebaseAccountService().db,
 } = {}) {
   return async (req, res) => {
@@ -50,10 +52,15 @@ export function retentionHandler({
       })
     }
     try {
+      const recovery = apply && env.RETRY_CONFIRMED_CLOSURES === '1'
+        ? await recoverClosures(db, await authentication(), started) : null
+      if (recovery && (recovery.failed || recovery.blocked || recovery.capped)) {
+        console.warn('Closure recovery needs attention', recovery)
+      }
       const counts = await cleanup(db, { now: started, apply })
       const batches = Object.values(counts)
       await finish({
-        state: 'complete',
+        state: 'complete', ...(recovery ? { recovery } : {}),
         records: batches.reduce((sum, value) => sum + value.count, 0),
         fullBatch: batches.some(value => value.fullBatch),
       })

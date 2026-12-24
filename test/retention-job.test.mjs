@@ -74,3 +74,9 @@ test('cleanup reports counts only, protects overlapping runs and records partial
   assert.equal(status().records, undefined)
   assert.equal((await invoke(apply)).code, 200)
 })
+
+test('automatic closure retries require apply and a separate opt-in', async () => {
+  const { invoke } = fixture()
+  assert.equal((await invoke({ RETRY_CONFIRMED_CLOSURES: '1' })).code, 200)
+  assert.equal((await invoke({ RETENTION_MODE: 'apply', CONFIRM_RETENTION_PROJECT: 'demo-only' })).code, 200)
+})

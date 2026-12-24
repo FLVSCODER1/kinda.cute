@@ -88,6 +88,12 @@ function showHistory(entries) {
   const heading = node('h1', 'Recent review activity')
   heading.tabIndex = -1
   card.append(heading, node('p', 'Latest events from the past 90 days. An attempt does not confirm a decision.'))
+  const denials = entries.filter(entry => entry.action === 'restriction-denied' && entry.at >= Date.now() - 3600000)
+  if (denials.length >= 3) {
+    const warning = node('strong', denials.length + ' restriction attempts denied in the last hour. Check for expired sessions or unauthorized activity.')
+    warning.setAttribute('role', 'alert')
+    card.append(warning)
+  }
   const filters = node('div')
   filters.className = 'filters'
   const search = node('input')
@@ -123,7 +129,16 @@ function showHistory(entries) {
   }
   search.oninput = actions.onchange = period.onchange = filter
   filter()
-  card.append(list)
+  card.append(button('Export visible audit events', () => {
+    const selected = entries.filter((_, i) => !list.children[i].hidden)
+      .map(({ actor, action, at }) => ({ actor, action, at }))
+    if (!selected.length || !confirm('Download staff IDs and actions to this device? Keep the file private.')) return
+    const link = document.createElement('a')
+    link.href = URL.createObjectURL(new Blob([JSON.stringify(selected, null, 2)], { type: 'application/json' }))
+    link.download = 'review-events.json'
+    link.click()
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000)
+  }), list)
   work.append(card)
   heading.focus()
   timeout = setTimeout(() => reset('History closed for privacy. Refresh to reopen.'), 300000)
@@ -134,6 +149,14 @@ function showMaintenance(data) {
   const title = node('h1', 'Retention status')
   title.tabIndex = -1
   card.append(title)
+  if (data.integrity) card.append(node('p', data.integrity.checked + ' deletion links checked · ' + data.integrity.mismatches + ' mismatches'))
+  if (data.recovery) card.append(node('p', 'Retries · ' + data.recovery.completed + ' completed · ' +
+    data.recovery.failed + ' failed · ' + data.recovery.blocked + ' blocked' + (data.recovery.capped ? ' · batch full' : '')))
+  if (data.integrity?.mismatches || data.recovery?.failed || data.recovery?.blocked || data.closures?.stalled || data.stale) {
+    const warning = node('strong', 'Operator review needed. Check the closure ledger before retrying.')
+    warning.setAttribute('role', 'alert')
+    card.append(warning)
+  }
   if (data.closures?.stalled) card.append(node('p', 'Check account recovery. ' + data.closures.stalled + ' deletions have waited at least 15 minutes or lack a start time.'))
   if (data.closures?.capped) card.append(node('p', 'Only the first 101 pending deletions were checked.'))
   if (data.state === 'unknown') {
@@ -208,6 +231,7 @@ function showQueue(message = '') {
     rows.replaceChildren()
     let count = 0
     pending.forEach((item, index) => {
+      if (severity.value && priority(item) !== Number(severity.value)) return
       if (category.value && category.value !== item.kind) return
       if (state.value && ![item.assignment, item.state].includes(state.value)) return
       const row = button('', () => show(index))
@@ -222,8 +246,20 @@ function showQueue(message = '') {
     summary.textContent = count + ' of ' + pending.length + ' in this batch'
   }
   category.onchange = state.onchange = filter
+  const priority = item => item.dangerReported || item.topic === 'Threat or immediate danger' ? 3 :
+    item.state === 'escalated' || item.kind === 'safety' ? 2 : Date.now() - item.created > 86400000 ? 1 : 0
+  const severity = selectFilter('Priority', [['','All priorities'],['3','Immediate'],['2','High'],['1','Waiting over a day'],['0','Routine']])
+  filters.append(severity)
+  severity.onchange = filter
+  const workload = node('p', 'This batch · ' + pending.filter(i => i.assignment === 'mine').length +
+    ' mine · ' + pending.filter(i => i.assignment === 'busy').length + ' assigned elsewhere · ' +
+    pending.filter(i => i.kind === 'appeal').length + ' appeals · ' +
+    pending.filter(i => priority(i) === 3).length + ' immediate')
+  pending.sort((a,b) => priority(b) - priority(a) || a.created - b.created)
   filter()
-  card.append(heading, filters, summary, rows)
+  card.append(heading)
+  if (type !== 'resolved') card.append(workload)
+  card.append(filters, summary, rows)
   if (nextPage) card.append(button('Next batch', () => refresh('', nextPage)))
   work.append(card)
   heading.focus()
@@ -266,6 +302,7 @@ function showHelp(item, index, card) {
   async function record(action) {
     if (action === 'reviewed' && !confirm('Finish review and remove from this queue?')) return
     if (action === 'escalated' && !confirm('Flag for escalation and release assignment?')) return
+    if (['suspend','reinstate'].includes(action) && !confirm('Confirm this restriction change? A sign-in within five minutes is required.')) return
     const id = reset('Saving…')
     try {
       const data = await call('privacy', { action, id: item.id, version: item.version,
@@ -273,11 +310,22 @@ function showHelp(item, index, card) {
       if (id !== generation) return
       if (data.status !== action) throw new Error()
       refresh('Status saved.')
-    } catch (error) { failure(id, error) }
+    } catch (error) {
+      if (id === generation && error.status === 403 && ['suspend','reinstate'].includes(action)) {
+        return signOut('Sign in again before changing a restriction.')
+      }
+      failure(id, error)
+    }
   }
   actions.append(back)
   if (item.assignment === 'mine') actions.append(button('Release assignment', () => record('release')))
   else actions.append(button('Assign to me for 30 minutes', () => record('claim')))
+  if (item.assignment === 'mine') {
+    if (item.topic === 'Suspend changes for account recovery' && !item.holdUsed && !item.suspendedUntil && Date.now() - item.created < 86400000)
+      actions.append(button('Suspend changes for 24 hours', () => record('suspend')))
+    if (item.suspendedUntil || item.topic === 'Account restriction')
+      actions.append(button('Lift restriction as independent reviewer', () => record('reinstate')))
+  }
   if (item.state === 'open') actions.append(button('Escalate', () => record('escalated')))
   actions.append(button('Mark reviewed', () => record('reviewed')))
   if (pending.length > 1) actions.append(button('Next request', () => show((index + 1) % pending.length)))

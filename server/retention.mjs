@@ -7,6 +7,8 @@ const policy = [
   ['reviewAudit'],
   ['backendRateLimits'],
   ['changePauses'],
+  ['staffHolds'],
+  ['appSessions'],
   ['privacyCases', 'reviewed'],
   ['accountClosures', 'closed'],
 ]

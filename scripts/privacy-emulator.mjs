@@ -1,3 +1,5 @@
+import { eraseOwnAccount } from '../server/privacy-controls.mjs'
+import { bindSessionStore, registerSession } from '../server/session-ledger.mjs'
 // No production fallback. Run only against a disposable, loopback emulator.
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
@@ -19,7 +21,7 @@ const studentEmail = 'example@student.allenisd.org'
 const claimsFor = id => ({
   uid: id, email: id === staff ? 'staff@example.invalid' : studentEmail,
   verificationReviewer: id === staff, safetyReviewer: id === staff,
-  email_verified: true, auth_time: Math.floor(Date.now() / 1000),
+  email_verified: true, exp: Math.floor(Date.now()/1000) + 3600, auth_time: Math.floor(Date.now() / 1000),
 })
 const auth = {
   verifyIdToken(token) {
@@ -33,6 +35,7 @@ const auth = {
   revokeRefreshTokens(id) { revoked.add(id) },
   deleteUser(id) { assert.equal(id, uid); assert.ok(revoked.has(id)) },
 }
+bindSessionStore(auth, db)
 const handler = privacyHandler(() => ({ db, auth, store }))
 async function call(id, body, expected = 200) {
   const response = {
@@ -61,9 +64,31 @@ try {
   assert.equal((await chunk.get()).exists, false)
   await evidence.set({ status: 'pending', expiresAt: Date.now() - 1000 })
   await chunk.set({ segment: 'expired-fixture' })
+  const interrupted = prefix + '-recovery'
+  const target = db.collection('profiles').doc(interrupted)
+  await target.set({ displayName: 'Recovery fixture' })
+  const synthetic = { metadata: { creationTime: new Date(Date.now() - 86400000).toUTCString() },
+    email: studentEmail, disabled: false }
+  let interruptedOnce = false, recovered = false
+  const recoveryAuth = {
+    getUser(id) { assert.equal(id, interrupted); return synthetic },
+    updateUser(id, patch) { assert.equal(id, interrupted); Object.assign(synthetic, patch) },
+    revokeRefreshTokens(id) {
+      assert.equal(id, interrupted)
+      if (!interruptedOnce) {
+        interruptedOnce = true
+        throw new Error('Simulated Auth interruption')
+      }
+    },
+    deleteUser(id) { assert.equal(id, interrupted); recovered = true },
+  }
+  assert.equal(await eraseOwnAccount({ db, auth: recoveryAuth },
+    { uid: interrupted, user: synthetic }, Date.now() - 1000000), 'pending')
+  assert.ok(interruptedOnce && synthetic.disabled)
   for (const mode of ['dry-run', 'apply']) {
     const secret = randomUUID()
-    const job = retentionHandler({ database: async () => db, env: {
+    const job = retentionHandler({ database: async () => db, authentication: async () => recoveryAuth, env: {
+      RETRY_CONFIRMED_CLOSURES: '1',
       VERCEL_ENV: 'production', VERCEL_GIT_COMMIT_REF: 'main', RETENTION_MODE: mode,
       FIREBASE_PROJECT_ID: projectId, CONFIRM_RETENTION_PROJECT: projectId, CRON_SECRET: secret,
     } })
@@ -73,6 +98,12 @@ try {
     })
     const status = await call(staff, { action: 'maintenance' })
     assert.equal(status.mode, mode)
+    assert.equal(status.integrity.mismatches, 0)
+    assert.equal(recovered, mode === 'apply')
+    assert.equal((await target.get()).exists, mode === 'dry-run')
+    if (mode === 'apply') assert.equal(status.recovery.completed, 1)
+    else assert.ok(status.closures.stalled >= 1)
+    assert.ok((await profile.get()).exists)
     assert.equal(status.state, 'complete')
     assert.ok(status.records >= 1)
     assert.equal(status.run, undefined)
@@ -123,14 +154,22 @@ try {
   const history = await call(staff, { action: 'history' })
   assert.ok(history.entries.some(row => row.actor === staff && row.action === 'reviewed'))
   assert.ok(!JSON.stringify(history).includes(uid))
+  const other = await registerSession(auth, claimsFor(uid), randomUUID())
+  const activity = await call(uid)
+  assert.equal(activity.sessions.filter(row => row.current).length, 1)
+  assert.ok(activity.sessions.some(row => row.id === other))
+  assert.equal((await call(uid, { action: 'end-session', session: other })).status, 'ended')
+  await call(uid, { action: 'acknowledge', version: '1' })
   const { account } = await call(uid, { action: 'export' })
+  assert.equal(account.acknowledgments[0].version, '1')
   assert.equal(account.profile.displayName, 'Example')
   assert.equal(account.profile.internal, undefined)
   assert.equal((await call(uid, { action: 'erase' })).status, 'deleted')
   assert.equal((await profile.get()).exists, false)
+  for (const name of ['privacyReceipts','appSessions']) assert.equal((await db.collection(name).doc(uid).get()).exists, false)
   await assert.rejects(store.createProfile(uid, { displayName: 'Late' }, 1, Date.now()), /Account closed/)
   assert.equal((await profile.get()).exists, false)
-  console.log('Emulator passed · rules, retention, withdrawal, preferences, pagination, ticket, stale decision, audit, export, deletion and late write')
+  console.log('Emulator passed · rules, retention, interrupted closure retry, sessions, acknowledgments, withdrawal, preferences, pagination, ticket, stale decision, audit, export, deletion and late write')
 } finally {
   await db.terminate()
 }

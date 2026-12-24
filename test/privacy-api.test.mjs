@@ -7,7 +7,7 @@ function fixture({ age = 0, failDelete = false } = {}) {
   const rows = new Map()
   const audit = []
   const ref = path => ({ path, id: path.split('/').pop(), get: async () => snapshot(path), set: data => rows.set(path, data), collection: group => collection(path + '/' + group) })
-  const snapshot = path => ({ exists: rows.has(path), id: path.split('/').pop(), data: () => rows.get(path) })
+  const snapshot = path => ({ ref: ref(path), exists: rows.has(path), id: path.split('/').pop(), data: () => rows.get(path) })
   const collection = name => ({
     doc: (key = 'auto') => ref(name + '/' + key),
     add: entry => audit.push(entry),
@@ -65,7 +65,7 @@ function fixture({ age = 0, failDelete = false } = {}) {
     assert.match(res['Cache-Control'], /no-store/)
     return res
   }
-  return { call, rows, audit, actions }
+  return { call, rows, audit, actions, db }
 }
 
 test('only the owner and authorized safety staff can read requests', async () => {
@@ -359,4 +359,113 @@ test('only safety staff see sanitized retention status and stale job warnings', 
   assert.equal(data.stale,true)
   assert.equal(data.run,undefined)
   assert.equal(audit.at(-1).action,'maintenance-read')
+})
+
+import { registerSession, bindSessionStore } from '../server/session-ledger.mjs'
+import { recoverClosures } from '../server/closure-recovery.mjs'
+import { ensureChangesAllowed } from '../server/privacy-controls.mjs'
+
+test('session revocation survives replay, is owner scoped and never stores bearer credentials', async () => {
+  const { db, rows, call } = fixture()
+  const auth = {}
+  bindSessionStore(auth, db)
+  const claims = { uid: 'student', exp: Math.floor(Date.now()/1000) + 3600 }
+  const id = await registerSession(auth, claims, 'private bearer token')
+  assert.equal(JSON.stringify(rows.get('appSessions/student')).includes('private bearer token'), false)
+  assert.equal((await call('student')).data.sessions[0].id, id)
+  const end = { action: 'end-session', session: id }
+  assert.equal((await call('other', end)).code, 409)
+  assert.equal((await call('student', end)).code, 200)
+  assert.equal(await registerSession(auth, claims, 'private bearer token'), false)
+  assert.deepEqual((await call('student')).data.sessions, [])
+})
+test('notice history is idempotent, exported and scoped to the owner', async () => {
+  const { call } = fixture()
+  const request = { action: 'acknowledge', version: '1' }
+  assert.equal((await call('student', { ...request, version: '2' })).code, 400)
+  const saved = (await call('student', request)).data.history
+  assert.equal(saved.length, 1)
+  assert.deepEqual((await call('student', request)).data.history, saved)
+  assert.deepEqual((await call('student', { action: 'export' })).data.account.acknowledgments, saved)
+  assert.deepEqual((await call('other')).data.history, [])
+})
+test('staff protection requires explicit request, reservation and independent appeal reviewer', async () => {
+  const { call, db } = fixture()
+  async function act(who, action, kind = 'support') {
+    const { id, version } = (await call(who)).data.requests.find(row => row.kind === kind)
+    return (await call(who, { id, version, action })).code
+  }
+  await call('student', { kind: 'support', topic: 'Technical issue' })
+  assert.equal(await act('staff','claim'), 200)
+  assert.equal(await act('staff','suspend'), 409)
+  await call('student', { kind: 'support', topic: 'Suspend changes for account recovery' })
+  assert.equal(await act('staff','suspend'), 409)
+  assert.equal(await act('staff','claim'), 200)
+  assert.equal(await act('staff','suspend'), 200)
+  const check = () => db.runTransaction(tx => ensureChangesAllowed(tx, db, 'student', Date.now()))
+  await assert.rejects(check(), /paused/)
+  await call('student', { kind: 'appeal', topic: 'Account restriction' })
+  assert.equal(await act('staff','claim','appeal'), 409)
+  assert.equal(await act('secondStaff','claim','appeal'), 200)
+  assert.equal(await act('secondStaff','reinstate','appeal'), 200)
+  await check()
+  const support = (await call('student')).data.requests.find(row => row.kind === 'support')
+  assert.match(support.reply, /lifted/)
+  assert.equal(await act('staff','claim'), 200)
+  assert.equal(await act('staff','suspend'), 409)
+})
+test('recovery rejects identity and case drift, retries a disabled confirmed account once', async () => {
+  const { db, rows } = fixture()
+  const now = Date.now()
+  const createdAt = new Date(now - 86400000).toUTCString()
+  const lock = { retry: true, state: 'erasing', started: now - 1000000, createdAt, id: 'fixture' }
+  rows.set('accountClosures/student', lock)
+  rows.set('profiles/student', { displayName: 'Sample' })
+  const user = { email: 'sample@student.allenisd.org', metadata: { creationTime: createdAt }, disabled: true }
+  let deleted = 0
+  const auth = { getUser: () => user, revokeRefreshTokens() {}, deleteUser() { deleted++ } }
+  assert.equal((await recoverClosures(db, auth, now)).blocked, 1)
+  rows.set('privacyCases/student-deletion', { owner: 'student', state: 'erasing', kind: 'deletion', version: lock.id })
+  user.disabled = false
+  assert.equal((await recoverClosures(db, auth, now)).blocked, 1)
+  user.disabled = true
+  rows.set('privacyCases/student-safety', { state: 'open' })
+  assert.equal((await recoverClosures(db, auth, now)).blocked, 1)
+  assert.ok(rows.has('profiles/student'))
+  rows.delete('privacyCases/student-safety')
+  assert.equal((await recoverClosures(db, auth, now)).completed, 1)
+  assert.equal(rows.has('profiles/student'), false)
+  assert.equal((await recoverClosures(db, auth, now)).completed, 0)
+  assert.equal(deleted, 1)
+})
+
+import { createAccountService } from '../server/account-service.mjs'
+import { currentFirebaseIdentity } from '../server/firebase-identity.mjs'
+import { createDailySevenHandler } from '../api/daily-seven.mjs'
+
+test('revoked app tokens cannot read profiles, identity or availability through separate verifiers', async () => {
+  const { db, call } = fixture()
+  const token = 'synthetic-session-token-001'
+  const email = 'sample@student.allenisd.org'
+  const claims = { uid: 'student', email, email_verified: true, exp: Math.floor(Date.now()/1000) + 3600 }
+  const auth = { verifyIdToken: () => claims, getUser: () => ({ email, emailVerified: true }) }
+  bindSessionStore(auth, db)
+  const { session } = await currentFirebaseIdentity(auth, token)
+  assert.equal((await call('student', { action: 'end-session', session })).code, 200)
+  await assert.rejects(currentFirebaseIdentity(auth, token), /Sign in again/)
+  await assert.rejects(createAccountService({ auth, store: {} }).getProfile(token), /Sign in again/)
+  const handler = createDailySevenHandler({ getService: () => ({ auth }) })
+  const res = { setHeader() {}, status(code) { this.code = code; return this }, json() {} }
+  await handler({ method: 'GET', headers: { authorization: 'Bearer ' + token } }, res)
+  assert.equal(res.code, 401)
+})
+
+test('denied staff restrictions leave an audit event without exposing a subject', async () => {
+  const { call, audit } = fixture({ age: 301 })
+  await call('student', { kind: 'support', topic: 'Suspend changes for account recovery' })
+  const [{ id, version }] = (await call('staff')).data.requests
+  assert.equal((await call('staff', { id, version, action: 'suspend' })).code, 403)
+  assert.equal(audit.at(-1).action, 'restriction-denied')
+  assert.equal(audit.at(-1).id, null)
+  assert.equal((await call('student')).data.restrictedUntil, null)
 })

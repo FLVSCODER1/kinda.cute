@@ -1,3 +1,4 @@
+import { registerSession } from '../server/session-ledger.mjs'
 import { emergencyPaused } from '../server/emergency.mjs'
 import { getFirebaseAccountService } from '../server/firebase-admin.mjs'
 
@@ -54,6 +55,9 @@ export function createDailySevenHandler({
       }
 
       const timestamp = now()
+      if (await registerSession(auth, claims, token, timestamp) === false) {
+        return reply(res, 401, { error: 'Sign in again to continue.' })
+      }
       const allowed = await store.consumeRateLimit(
         `daily-seven-${claims.uid}`,
         timestamp,
@@ -64,7 +68,7 @@ export function createDailySevenHandler({
       // Keep peer data off the wire until the documented pilot gates are met.
       return reply(res, 200, { availability: 'pilot_closed', profiles: [] })
     } catch (error) {
-      console.error('Daily Seven request failed.', error)
+      console.error('Account availability check failed.')
       return reply(res, 503, { error: 'Daily Seven is temporarily unavailable.' })
     }
   }

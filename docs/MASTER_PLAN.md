@@ -98,5 +98,9 @@ the short handoff with each PR. Do not put student details or credentials in thi
 - [x] Add a privacy notice, offline feedback and a 24-hour owner pause on profile and verification changes.
 - [x] Add case reservations, appeal conflict checks, recent history, audit filters and stalled deletion warnings.
 - [x] Add a guarded retention schedule and rehearse recovery of an older synthetic Firestore snapshot with a newer deletion record.
+- [x] Add individual app token revocation, versioned privacy acknowledgments and in-app administrative updates.
+- [x] Add temporary requested restrictions with independent reinstatement, priority and workload filters, audit exports and warnings.
+- [x] Add opt-in interrupted closure recovery and bounded ticket integrity checks.
+- [x] Exercise production and preview rebuilds, rollback cache separation and initial asset size limits.
 - [ ] Verify the production schedule in dry-run mode, assign an operator to review warnings and validate recovery across all data stores.
 - [ ] Verify live reset delivery, session revocation, recovery, backup retention and operational ownership. See [remaining scope](SETTINGS_HANDOFF.md#what-is-still-missing).

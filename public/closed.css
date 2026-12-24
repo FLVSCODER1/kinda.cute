@@ -651,3 +651,19 @@ html.reduce-motion *, html.reduce-motion *::before, html.reduce-motion *::after 
 #help-list { padding-left:1.25rem }
 #help-list ol { padding-left:1rem; margin-bottom:1rem }
 #help-list ol li { font-size:.85rem; margin:.25rem 0 }
+
+#admin-updates, #app-sessions p {
+  padding: .85rem;
+  border: 1px solid currentColor;
+  border-radius: 1rem;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+#app-sessions button { display: block; margin-top: .6rem }
+#privacy-panel button:focus-visible, #privacy-panel summary:focus-visible {
+  outline: 3px solid currentColor;
+  outline-offset: 3px;
+}
+@media (max-width: 480px) {
+  #privacy-panel :is(button,summary) { min-height: 44px; white-space: normal }
+}
