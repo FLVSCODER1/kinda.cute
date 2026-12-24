@@ -96,13 +96,14 @@
           Your profile stays private and is not shown to other people.
         </p>
         <button id="cancel-edit" hidden type="button" class="mode-switch">Cancel editing</button>
+        <div id="setup-settings"></div>
         <button id="sign-out" class="mode-switch" type="button">Sign out</button>
       </section>
       <section id="daily-seven-panel" class="welcome" aria-labelledby="daily-seven-title" hidden>
         <nav class="home-nav" aria-label="Account">
           <button type="button" data-view="pack" aria-pressed="true">Discover</button>
           <button type="button" data-view="me" aria-pressed="false">Me</button>
-          <button type="button" data-view="review" aria-pressed="false">Review</button>
+          <button type="button" data-view="settings" aria-pressed="false">Settings</button>
         </nav>
         <h1 id="daily-seven-title">Daily Seven</h1>
         <div id="pack-view">
@@ -112,42 +113,105 @@
         <div id="me-view" hidden>
           <div id="editor-host"></div>
         </div>
-        <div id="review-view" hidden>
-          <h2>Age &amp; enrollment</h2>
-          <p id="enrollment-status" class="field-status" role="status" aria-live="polite"></p>
-          <div id="enrollment-upload" hidden>
-            <label for="enrollment-screenshot">Skyward screenshot (JPEG, PNG or WebP · up to 1.5 MB)</label>
-            <input id="enrollment-screenshot" type="file" accept="image/jpeg,image/png,image/webp" />
-            <p class="field-status">Show your name, date of birth and current Allen High enrollment if those details appear in your Skyward view. Crop or redact unrelated information. Never share your Skyward password.</p>
-            <label class="discoverable-choice"><input id="enrollment-consent" type="checkbox" /> I agree to submit this screenshot privately for review by authorized school staff.</label>
-            <button hidden id="request-enrollment" class="mode-switch" type="button">Submit Skyward screenshot</button>
+        <div id="settings-view" hidden>
+          <div id="privacy-panel" hidden>
+            <details id="verification-settings" name="settings-section">
+              <summary>
+                <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3 4 6v5q0 6 8 10 8-4 8-10V6Z M8 12l3 3 5-6"/></svg>
+                <span>Verification<small>Photo identity and school enrollment</small></span>
+              </summary>
+              <div class="setting-content">
+                <h2>Photo identity</h2>
+                <div class="verification-entry">
+                  <p id="verification-status" class="field-status" role="status" aria-live="polite"></p>
+                  <button id="refresh-review" class="mode-switch" type="button">Refresh status</button>
+                  <button hidden id="start-verification" class="mode-switch" type="button">Request manual identity review</button>
+                </div>
+                <section id="verification-capture" class="verification-capture" aria-labelledby="verification-title" hidden>
+                  <h2 id="verification-title">Take a new photo</h2>
+                  <p class="field-status">Write this one-time code on paper and include it beside you in a new photo. An authorized reviewer will compare it with the school source.</p>
+                  <p class="verification-code" id="verification-code"></p>
+                  <label for="verification-photo">New JPEG photo (up to 2 MB)</label>
+                  <input id="verification-photo" type="file" accept="image/jpeg" capture="user" aria-describedby="verification-photo-details verification-capture-status" />
+                  <p id="verification-photo-details" class="field-status" role="status"></p>
+                  <p class="field-status">The original file is kept private for review and may contain location or device metadata. It is deleted after a decision. Do not include an ID or other documents.</p>
+                  <label class="discoverable-choice">
+                    <input id="verification-consent" type="checkbox" />
+                    I agree to submit this photo for manual identity review.
+                  </label>
+                  <p id="verification-capture-status" class="field-status" role="status" aria-live="polite"></p>
+                  <div class="daily-seven-actions">
+                    <button id="submit-verification" class="closed" type="button">Submit for review</button>
+                    <button id="cancel-verification" class="mode-switch" type="button">Cancel</button>
+                  </div>
+                </section>
+                <h2>Age &amp; enrollment</h2>
+                <p id="enrollment-status" class="field-status" role="status" aria-live="polite"></p>
+                <div id="enrollment-upload" hidden>
+                  <label for="enrollment-screenshot">Skyward screenshot (JPEG, PNG or WebP · up to 1.5 MB)</label>
+                  <input id="enrollment-screenshot" type="file" accept="image/jpeg,image/png,image/webp" />
+                  <p class="field-status">Show your name, date of birth and current Allen High enrollment if those details appear in your Skyward view. Crop or redact unrelated information. Never share your Skyward password.</p>
+                  <label class="discoverable-choice"><input id="enrollment-consent" type="checkbox" /> I agree to submit this screenshot privately for review by authorized school staff.</label>
+                  <button hidden id="request-enrollment" class="mode-switch" type="button">Submit Skyward screenshot</button>
+                </div>
+                <hr>
+                <p>Withdraw pending reviews to remove submitted identity photos and school screenshots from the pending queues. This leaves completed decisions and your profile in place.</p>
+                <button type="button" id="withdraw">Withdraw pending reviews</button>
+              </div>
+            </details>
+            <details id="notifications-settings" name="settings-section">
+              <summary>
+                <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 16h14l-2-4V9a5 5 0 0 0-10 0v3Z M10 19q2 3 4 0"/></svg>
+                <span>Notifications<small>Mute, choose alerts and set quiet hours</small></span>
+              </summary>
+              <div class="setting-content">
+                <form hidden id="alert-settings">
+                  <p>These preferences are saved to your account. Push delivery is off.</p>
+                  <label><input name="globalPrivacy" type="checkbox"> Private mode · suppress alerts</label>
+                  <label><input name="muteAll" type="checkbox"> Mute all</label>
+                  <label><input name="alertMatches" type="checkbox"> Matches</label>
+                  <label><input name="messages" type="checkbox"> Messages</label>
+                  <label><input name="checkins" type="checkbox"> Check-ins</label>
+                  <label>Quiet hours · from <input name="start" type="time" required></label>
+                  <label>Until <input name="end" type="time" required></label>
+                  <button type="submit">Save notification preferences</button>
+                </form>
+              </div>
+            </details>
+            <details id="support-settings" name="settings-section">
+              <summary>
+                <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 10h14v11H5Z M8 10V7a4 4 0 0 1 8 0v3 M12 14v3"/></svg>
+                <span>Privacy &amp; help<small>Safety concerns, appeals and request history</small></span>
+              </summary>
+              <div class="setting-content">
+                <p>Requests are linked to your account. Authorized safety staff can see your account ID and request category. This queue is not monitored for emergencies. For immediate danger, contact local emergency services or a trusted adult.</p>
+                <label for="help-kind">Request type</label>
+                <select id="help-kind">
+                  <option value="support">Account support</option>
+                  <option value="safety">Safety concern</option>
+                  <option value="privacy">Privacy concern</option>
+                  <option value="appeal">Appeal a review</option>
+                </select>
+                <button type="button" id="send-help">Send request</button>
+                <button type="button" id="check-help">Check requests</button>
+                <p>Reviewed means staff examined your request. Account deletion requires separate confirmation.</p>
+                <ul id="help-list"></ul>
+              </div>
+            </details>
+            <details id="deletion-settings" name="settings-section">
+              <summary>
+                <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 6h16 M9 6V3h6v3 M6 6l1 15h10l1-15 M10 10v7 M14 10v7"/></svg>
+                <span>Account deletion<small>Request removal of your account and data</small></span>
+              </summary>
+              <div class="setting-content">
+                <p>Staff must confirm your request before removing your sign-in, profile, photos and preferences. Some audit logs and backups may remain under retention rules.</p>
+                <p>Sending a request does not immediately delete your account. Check its status here or in Privacy &amp; help.</p>
+                <p id="deletion-status"></p>
+                <button type="button" id="request-deletion">Request account deletion</button>
+              </div>
+            </details>
+            <p id="help-status" role="status"></p>
           </div>
-          <h2>Photo identity</h2>
-        <div class="verification-entry">
-          <p id="verification-status" class="field-status" role="status" aria-live="polite"></p>
-          <button id="refresh-review" class="mode-switch" type="button">Refresh status</button>
-          <button hidden id="start-verification" class="mode-switch" type="button">Request manual identity review</button>
-        </div>
-        <section id="verification-capture" class="verification-capture" aria-labelledby="verification-title" hidden>
-          <h2 id="verification-title">Take a new photo</h2>
-          <p class="field-status">Write this one-time code on paper and include it beside you in a new photo. An authorized reviewer will compare it with the school source.</p>
-          <p class="verification-code" id="verification-code"></p>
-          <label for="verification-photo">New JPEG photo (up to 2 MB)</label>
-          <input id="verification-photo" type="file" accept="image/jpeg" capture="user" aria-describedby="verification-photo-details verification-capture-status" />
-          <p id="verification-photo-details" class="field-status" role="status"></p>
-          <p class="field-status">The original file is kept private for review and may contain location or device metadata. It is deleted after a decision. Do not include an ID or other documents.</p>
-          <label class="discoverable-choice">
-            <input id="verification-consent" type="checkbox" />
-            I agree to submit this photo for manual identity review.
-          </label>
-          <p id="verification-capture-status" class="field-status" role="status" aria-live="polite"></p>
-          <div class="daily-seven-actions">
-            <button id="submit-verification" class="closed" type="button">Submit for review</button>
-            <button id="cancel-verification" class="mode-switch" type="button">Cancel</button>
-          </div>
-        </section>
-        </div>
-        <div class="daily-seven-actions">
           <button id="daily-sign-out" class="mode-switch" type="button">Sign out</button>
         </div>
       </section>

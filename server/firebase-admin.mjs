@@ -55,6 +55,11 @@ export function createAccountStore(db) {
   const verificationRequestRef = uid => db.collection('identityVerificationRequests').doc(uid)
 
   const store = {
+    async auditReview(actor, action, subject, at) {
+      await db.collection('reviewAudit').add({
+        actor, action, subject, at, expiresAt: new Date(at + 90 * 86400000),
+      })
+    },
     async getProfile(uid) {
       const photos = previewPhotos(uid)
       const snapshot = await profileRef(uid, photos).get()

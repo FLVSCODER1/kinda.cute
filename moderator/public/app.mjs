@@ -88,11 +88,53 @@ async function refresh(message = '') {
 }
 for (const tab of tabs) tab.onclick = () => { type = tab.dataset.type; refresh() }
 $('#refresh').onclick = () => refresh()
+function showHelp(item, index, card) {
+  const heading = node('h1', item.kind + ' · ' + item.state)
+  card.append(heading, node('p', 'Account ID · ' + item.uid),
+    node('p', 'Received ' + new Date(item.created).toLocaleString()),
+    node('p', 'Escalation flags this case here. Follow your incident procedure separately. Marking reviewed does not erase an account or change a verification decision.'))
+  const actions = node('footer')
+  async function record(action) {
+    if (!confirm(action === 'reviewed' ? 'Finish review and remove from this queue?' : 'Flag for escalation?')) return
+    const id = reset('Saving…')
+    try {
+      const data = await call('privacy', { action, id: item.id, version: item.version }, token)
+      if (id !== generation) return
+      if (data.status !== action) throw new Error()
+      refresh('Status saved.')
+    } catch (error) { failure(id, error) }
+  }
+  if (item.state === 'open') actions.append(button('Escalate', () => record('escalated')))
+  actions.append(button('Mark reviewed', () => record('reviewed')))
+  if (pending.length > 1) actions.append(button('Next request', () => show((index + 1) % pending.length)))
+  card.append(actions)
+  work.append(card)
+  heading.tabIndex = -1
+  heading.focus()
+  timeout = setTimeout(() => reset('Case closed for privacy. Refresh to reopen.'), 300000)
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && !login.hidden) login.reset()
+  if (document.hidden && !$('#queue').hidden) {
+    pending = []
+    reset('Case hidden for privacy. Refresh to reopen.')
+  }
+})
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && !$('#queue').hidden) {
+    pending = []
+    reset('Case closed. Refresh to reopen.')
+    $('#refresh').focus()
+  }
+})
+
 function show(index, message = '') {
   const id = reset(message)
   const item = pending[index]
   if (!item) return reset(message + ' No pending requests.')
   const card = node('article')
+  if (type === 'privacy') return showHelp(item, index, card)
   const school = type === 'school'
   card.append(node('p', 'Request ' + (index + 1) + ' of ' + pending.length),
     node('h1', school ? 'School check · ' + item.requestId.slice(0, 8) : item.displayName || 'Photo review'))

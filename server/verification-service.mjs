@@ -129,15 +129,17 @@ export function createVerificationService({
     },
 
     async pending(idToken) {
-      const { now } = await reviewer(idToken)
+      const { uid, now } = await reviewer(idToken)
+      await store.auditReview?.(uid, 'photo-list', null, now)
       return store.listPendingVerificationRequests(now)
     },
 
     async pendingPhoto(idToken, subjectUid) {
-      const { now } = await reviewer(idToken)
+      const { uid, now } = await reviewer(idToken)
       if (typeof subjectUid !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/u.test(subjectUid)) {
         throw new VerificationError(400, 'Invalid verification request.')
       }
+      await store.auditReview?.(uid, 'photo-read', subjectUid, now)
       const photo = await store.getPendingVerificationPhoto(subjectUid, now)
       if (!photo) throw new VerificationError(404, 'That pending photo is unavailable.')
       const bytes = photoBytes(photo)
@@ -154,6 +156,7 @@ export function createVerificationService({
         throw new VerificationError(400, 'Choose an available request and a valid decision.')
       }
       if (input.uid === uid) throw new VerificationError(403, 'You cannot review your own account.')
+      await store.auditReview?.(uid, 'photo-attempt-' + input.decision, input.uid, now)
       const decided = await store.decideVerificationRequest(input.uid, uid, input.decision, now)
       if (!decided) throw new VerificationError(409, 'That request is no longer pending.')
       return { status: input.decision, reviewedAt: decided.reviewedAt }

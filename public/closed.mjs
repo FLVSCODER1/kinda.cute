@@ -95,6 +95,39 @@ const moreInterestsButton = document.querySelector('#more-interests')
 const signOut = document.querySelector('#sign-out')
 let authMode = 'signin'
 let idToken = ''
+let sessionVersion = 0
+let privacyBusy = false
+const privacyPanel = document.querySelector('#privacy-panel')
+const helpKind = document.querySelector('#help-kind')
+const helpStatus = document.querySelector('#help-status')
+const helpList = document.querySelector('#help-list')
+const alerts = document.querySelector('#alert-settings')
+const alertKeys = ['matches', 'messages', 'checkins']
+const alertField = key => alerts.elements[key === 'matches' ? 'alertMatches' : key]
+const clockText = minutes => [Math.floor(minutes / 60), minutes % 60]
+  .map(n => String(n).padStart(2, '0')).join(':')
+alerts.onsubmit = event => {
+  event.preventDefault()
+  const fields = alerts.elements
+  const minutes = key => fields[key].valueAsNumber / 60000
+  void privacyRequest({ preferences: {
+    globalPrivacy: fields.globalPrivacy.checked, muteAll: fields.muteAll.checked,
+    categories: Object.fromEntries(alertKeys.map(key => [key, alertField(key).checked])),
+    quietHours: { start: minutes('start'), end: minutes('end') },
+  } })
+}
+const verificationSection = document.querySelector('#verification-settings')
+const deletionStatus = document.querySelector('#deletion-status')
+const deletionButton = document.querySelector('#request-deletion')
+for (const section of privacyPanel.querySelectorAll('details')) {
+  section.addEventListener('toggle', () => {
+    if (!section.open || !idToken) return
+    section.querySelector('.setting-content').append(helpStatus)
+    if (!privacyBusy) helpStatus.textContent = ''
+    if (section === verificationSection) refreshReview()
+    else if (section.id !== 'notifications-settings' || alerts.hidden) void privacyRequest()
+  })
+}
 let storedPhoto = ''
 let selectedPhoto = ''
 let selectedInterests = []
@@ -127,12 +160,30 @@ function clearSession(message = '') {
   photoController = null
   photoProcessing = false
   idToken = ''
+  sessionVersion++
+  privacyBusy = false
+  enrollmentBusy = false
+  verificationBusy = false
+  alerts.hidden = true
+  alerts.reset()
+  privacyPanel.hidden = true
+  deletionStatus.textContent = ''
+  deletionButton.hidden = false
+  for (const section of privacyPanel.querySelectorAll('details')) section.open = false
+  helpKind.selectedIndex = 0
+  helpStatus.textContent = ''
+  helpList.replaceChildren()
+  for (const button of privacyPanel.querySelectorAll('button')) button.disabled = false
+  for (const field of [profileAge, setupEmail, verificationCode, profileStatus, dailySevenStatus]) field.textContent = ''
+  document.querySelector('#profile-loading').hidden = true
+  startVerification.disabled = submitVerification.disabled = profileSubmit.disabled = false
   storedPhoto = ''
   selectedPhoto = ''
   selectedInterests = []
   currentProfile = null
   disposeEditor?.()
   disposeEditor = null
+  editorHost.shadowRoot?.replaceChildren()
   discovery.shadowRoot?.replaceChildren()
   verificationStatus.textContent = ''
   reviewVersion++
@@ -151,6 +202,8 @@ function clearSession(message = '') {
   authPanel.hidden = false
   profileForm.reset()
   accountForm.reset()
+  accountForm.querySelector('button[type="submit"]').disabled = false
+  accountMode.disabled = resendVerification.disabled = false
   photoStatus.textContent = ''
   interestHelp.textContent = 'Choose up to 12 interests from suggestions or add your own.'
   renderProfilePhoto('')
@@ -236,6 +289,8 @@ function showProfileStep(index) {
 }
 
 function showProfileForm(mode, profile = null) {
+  document.querySelector('#setup-settings').append(privacyPanel)
+  verificationSection.hidden = true
   document.querySelector('#cancel-edit').hidden = mode !== 'edit'
   profileMode = mode
   currentProfile = profile
@@ -341,6 +396,8 @@ async function loadVerificationStatus() {
 }
 
 async function beginVerification() {
+  const epoch = sessionVersion
+  const version = ++reviewVersion
   startVerification.disabled = true
   verificationStatus.textContent = 'Preparing a one-time capture challenge...'
   try {
@@ -354,6 +411,7 @@ async function beginVerification() {
       cache: 'no-store',
     })
     const body = await response.json().catch(() => ({}))
+    if (epoch !== sessionVersion || version !== reviewVersion) return
     if (response.status === 401) {
       clearSession('Your sign-in expired. Please sign in again.')
       return
@@ -369,9 +427,10 @@ async function beginVerification() {
     verificationCapture.hidden = false
     verificationStatus.textContent = ''
   } catch {
+    if (epoch !== sessionVersion) return
     verificationStatus.textContent = 'Could not reach identity review.'
   } finally {
-    startVerification.disabled = false
+    if (epoch === sessionVersion) startVerification.disabled = false
   }
 }
 
@@ -405,7 +464,9 @@ function jpegDataUrl(file) {
   })
 }
 
+let verificationBusy = false
 async function submitVerificationRequest() {
+  const epoch = sessionVersion
   if (!verificationChallenge?.challengeId || !verificationConsent.checked) {
     verificationCaptureStatus.textContent = 'Accept the notice and request a challenge before submitting.'
     return
@@ -418,10 +479,14 @@ async function submitVerificationRequest() {
     return
   }
 
+  verificationBusy = true
   submitVerification.disabled = true
   verificationCaptureStatus.textContent = 'Submitting your private photo...'
   try {
+    const challenge = verificationChallenge
     const photo = await jpegDataUrl(file)
+    if (epoch !== sessionVersion || challenge !== verificationChallenge ||
+        !verificationConsent.checked || verificationPhoto.files?.[0] !== file) return
     const response = await fetch('/api/verification', {
       method: 'POST',
       headers: {
@@ -432,6 +497,7 @@ async function submitVerificationRequest() {
       cache: 'no-store',
     })
     const body = await response.json().catch(() => ({}))
+    if (epoch !== sessionVersion || challenge !== verificationChallenge) return
     if (response.status === 401) {
       clearSession('Your sign-in expired. Please sign in again.')
       return
@@ -446,12 +512,17 @@ async function submitVerificationRequest() {
     verificationStatus.textContent = 'Your original photo is private and will be deleted after a manual decision.'
     await loadVerificationStatus()
   } catch (error) {
+    if (epoch !== sessionVersion) return
     verificationCaptureStatus.textContent = error.message || 'Could not prepare the photo.'
   } finally {
-    submitVerification.disabled = false
+    if (epoch === sessionVersion) {
+      verificationBusy = false
+      submitVerification.disabled = false
+    }
   }
 }
 
+let enrollmentBusy = false
 let enrollmentVersion = 0
 const enrollmentUpload = document.querySelector('#enrollment-upload')
 const enrollmentScreenshot = document.querySelector('#enrollment-screenshot')
@@ -463,6 +534,8 @@ function updateEnrollmentSubmit() {
 enrollmentScreenshot.addEventListener('change', updateEnrollmentSubmit)
 enrollmentConsent.addEventListener('change', updateEnrollmentSubmit)
 async function schoolCheck(action = null) {
+  if (enrollmentBusy) return
+  enrollmentBusy = Boolean(action)
   const version = ++enrollmentVersion
   const output = document.querySelector('#enrollment-status')
   enrollmentUpload.hidden = true
@@ -491,7 +564,7 @@ async function schoolCheck(action = null) {
         reader.onerror = () => reject(new Error('Could not read screenshot.'))
         reader.readAsDataURL(file)
       })
-      if (version !== enrollmentVersion) return
+      if (version !== enrollmentVersion || !enrollmentConsent.checked || enrollmentScreenshot.files?.[0] !== file) return
       payload = { action: 'request', screenshot: { mime: file.type, data: String(dataUrl).split(',')[1] } }
     }
     const response = await fetch('/api/enrollment', {
@@ -533,15 +606,18 @@ async function schoolCheck(action = null) {
       updateEnrollmentSubmit()
     }
   } finally {
-    if (version === enrollmentVersion) enrollmentSubmit.disabled = false
+    if (version === enrollmentVersion) {
+      enrollmentBusy = false
+      enrollmentSubmit.disabled = false
+    }
   }
 }
 enrollmentSubmit.addEventListener('click', () => schoolCheck({ action: 'request' }))
 
 const views = document.querySelectorAll('.home-nav button')
-const reviewView = document.querySelector('#review-view')
+const settingsView = document.querySelector('#settings-view')
 function refreshReview() {
-  if (idToken && !dailySevenPanel.hidden && !reviewView.hidden &&
+  if (idToken && !dailySevenPanel.hidden && !settingsView.hidden && verificationSection.open &&
       verificationCapture.hidden && !startVerification.disabled) {
     void loadVerificationStatus()
     void schoolCheck()
@@ -550,7 +626,7 @@ function refreshReview() {
 
 function selectView(view) {
   dailySevenPanel.dataset.view = view
-  document.querySelector('#daily-seven-title').hidden = view !== 'review'
+  document.querySelector('#daily-seven-title').hidden = view !== 'settings'
   for (const button of views) {
     const selected = button.dataset.view === view
     button.setAttribute('aria-pressed', String(selected))
@@ -579,6 +655,8 @@ async function showDailySeven(profile = currentProfile, view = 'pack') {
   currentProfile = profile
   setupPanel.hidden = true
   authPanel.hidden = true
+  settingsView.prepend(privacyPanel)
+  verificationSection.hidden = false
   dailySevenPanel.hidden = false
   disposeEditor?.()
   disposeEditor = editCard(editorHost, profile, saveCard, () => selectView('pack'))
@@ -608,7 +686,7 @@ async function showDailySeven(profile = currentProfile, view = 'pack') {
     }
     discoverCards(discovery, body.availability !== 'pilot_closed' && Array.isArray(body.profiles) ? body.profiles : [])
     dailySevenStatus.textContent = body.availability === 'pilot_closed'
-      ? 'Discovery isn’t open yet. Photo approval won’t unlock it. Check your status under Review.'
+      ? 'Discovery isn’t open yet. Photo approval won’t unlock it. Check Settings → Verification.'
       : ''
   } catch {
     if (session === idToken) dailySevenStatus.textContent = 'Could not reach Daily Seven right now.'
@@ -658,6 +736,7 @@ renderProfilePhoto('')
 renderInterests()
 
 async function loadProfile() {
+  const epoch = sessionVersion
   const loading = document.querySelector('#profile-loading')
   loading.hidden = false
   try {
@@ -665,6 +744,7 @@ async function loadProfile() {
       headers: { Authorization: `Bearer ${idToken}` },
     })
     const body = await response.json().catch(() => ({}))
+    if (epoch !== sessionVersion) return
     if (response.status === 401) {
       clearSession('Your sign-in expired. Please sign in again.')
       return
@@ -683,6 +763,7 @@ async function loadProfile() {
       clearSession('Incomplete profile response. Please sign in again.')
     }
   } catch {
+    if (epoch !== sessionVersion) return
     clearSession('Could not reach the profile service. Please sign in again.')
   } finally {
     loading.hidden = true
@@ -700,6 +781,7 @@ accountMode?.addEventListener('click', () => {
 })
 
 accountForm?.addEventListener('submit', async event => {
+  const epoch = sessionVersion
   event.preventDefault()
   const submit = accountForm.querySelector('button[type="submit"]')
   if (submit.disabled) return
@@ -725,6 +807,7 @@ accountForm?.addEventListener('submit', async event => {
       }),
     })
     const body = await response.json().catch(() => ({}))
+    if (epoch !== sessionVersion) return
     if (!response.ok) {
       resendVerification.hidden = signingUp || body.code !== 'EMAIL_NOT_VERIFIED'
       accountStatus.textContent = body.error || (signingUp
@@ -759,10 +842,12 @@ accountForm?.addEventListener('submit', async event => {
       return
     }
     idToken = body.idToken
+    privacyPanel.hidden = false
     setupEmail.textContent = `Signed in as ${body.email}.`
     authPanel.hidden = true
     await loadProfile()
   } catch {
+    if (epoch !== sessionVersion) return
     accountStatus.textContent = signingUp
       ? 'Could not reach the account service.'
       : 'Could not reach the sign-in service.'
@@ -782,6 +867,7 @@ profileBack.addEventListener('click', () => {
 })
 
 profileForm?.addEventListener('submit', async event => {
+  const epoch = sessionVersion
   event.preventDefault()
   if (photoProcessing) return
   const photo = selectedPhoto || storedPhoto
@@ -813,6 +899,7 @@ profileForm?.addEventListener('submit', async event => {
       body: JSON.stringify(payload),
     })
     const body = await response.json().catch(() => ({}))
+    if (epoch !== sessionVersion) return
     if (response.status === 401) {
       clearSession('Your sign-in expired. Please sign in again.')
       return
@@ -827,6 +914,7 @@ profileForm?.addEventListener('submit', async event => {
     renderProfilePhoto(storedPhoto)
     await showDailySeven(body.profile, 'me')
   } catch {
+    if (epoch !== sessionVersion) return
     profileStatus.textContent = 'Could not reach the profile service.'
   } finally {
     submit.disabled = false
@@ -838,6 +926,7 @@ startVerification?.addEventListener('click', beginVerification)
 submitVerification?.addEventListener('click', submitVerificationRequest)
 cancelVerification?.addEventListener('click', () => {
   verificationChallenge = null
+  verificationCode.textContent = ''
   resetVerificationPhoto()
   verificationCapture.hidden = true
 })
@@ -849,4 +938,96 @@ if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('/service-worker.js', { scope: '/' }).catch(() => {
     toast('Offline app setup failed. The page still works while online.')
   })
+}
+
+window.addEventListener('pagehide', () => clearSession())
+async function privacyRequest(input) {
+  if (!idToken || privacyBusy) return
+  privacyBusy = true
+  const epoch = sessionVersion
+  const buttons = privacyPanel.querySelectorAll('details:not(#verification-settings) button, #withdraw')
+  for (const button of buttons) button.disabled = true
+  const section = privacyPanel.querySelector('details[open] .setting-content')
+  const container = section || privacyPanel
+  container.append(helpStatus)
+  helpStatus.textContent = 'Checking…'
+  if (!input) helpList.replaceChildren()
+  try {
+    const response = await fetch('/api/privacy', {
+      method: input ? 'POST' : 'GET', cache: 'no-store', redirect: 'error',
+      headers: { Authorization: 'Bearer ' + idToken, 'Content-Type': 'application/json' },
+      body: input ? JSON.stringify(input) : undefined,
+    })
+    const data = await response.json()
+    if (epoch !== sessionVersion) return
+    if (response.status === 401) return clearSession('Sign in again to continue.')
+    if (!response.ok) throw new Error()
+    if (input?.action === 'withdraw' && !Number.isInteger(data.withdrawn)) throw new Error()
+    if (data.preferences) {
+      const prefs = data.preferences
+      for (const key of alertKeys) alertField(key).checked = prefs.categories[key]
+      for (const key of ['globalPrivacy','muteAll']) alerts.elements[key].checked = prefs[key]
+      for (const key of ['start','end']) alerts.elements[key].value = clockText(prefs.quietHours[key])
+      alerts.hidden = false
+    }
+    if (input?.preferences) {
+      helpStatus.textContent = 'Notification preferences saved.'
+    } else if (!input) {
+      const deletion = data.requests.find(row => row.kind === 'deletion')
+      deletionStatus.textContent = deletion ? 'Request status · ' + deletion.state : ''
+      deletionButton.hidden = Boolean(deletion && deletion.state !== 'reviewed')
+      for (const row of data.requests) {
+        const item = document.createElement('li')
+        const label = [...helpKind.options].find(option => option.value === row.kind)
+        item.textContent = (label?.textContent || 'Account deletion') + ' · ' + row.state + ' · ' + new Date(row.created).toLocaleDateString()
+        helpList.append(item)
+      }
+      helpStatus.textContent = document.querySelector('#support-settings').open && !data.requests.length ? 'No recent requests.' : ''
+    } else if (input.action === 'withdraw') {
+      helpStatus.textContent = data.withdrawn ? 'Pending evidence removed.' : 'No pending reviews found.'
+      refreshReview()
+    } else {
+      helpList.replaceChildren()
+      if (input.kind === 'deletion') {
+        deletionStatus.textContent = 'Request status · ' + data.status
+        deletionButton.hidden = true
+      }
+      helpStatus.textContent = 'Request status · ' + data.status + '. Use Check requests for updates.'
+    }
+  } catch {
+    if (epoch === sessionVersion) helpStatus.textContent = 'Could not confirm the result. Check the status before trying again.'
+  } finally {
+    if (epoch === sessionVersion) {
+      privacyBusy = false
+      for (const button of buttons) button.disabled = false
+    }
+  }
+}
+deletionButton.onclick = () => {
+  if (confirm('Send an account deletion request to staff? Once completed, deletion is permanent.')) {
+    void privacyRequest({ kind: 'deletion' })
+  }
+}
+document.querySelector('#check-help').onclick = () => privacyRequest()
+document.querySelector('#send-help').onclick = () => {
+  if (confirm('Send this request to safety staff? ' + helpKind.selectedOptions[0].textContent)) {
+    void privacyRequest({ kind: helpKind.value })
+  }
+}
+document.querySelector('#withdraw').onclick = () => {
+  if (privacyBusy || enrollmentBusy || verificationBusy || startVerification.disabled) {
+    helpStatus.textContent = 'Please wait for the current upload to finish, then try again.'
+    return
+  }
+  if (!confirm('Remove all pending review evidence? Completed reviews will stay on file.')) return
+  enrollmentVersion++
+  reviewVersion++
+  verificationChallenge = null
+  verificationCode.textContent = ''
+  verificationCapture.hidden = true
+  resetVerificationPhoto()
+  enrollmentScreenshot.value = ''
+  enrollmentConsent.checked = false
+  updateEnrollmentSubmit()
+  void privacyRequest({ action: 'withdraw' })
 }

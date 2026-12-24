@@ -1,5 +1,6 @@
 export const preview = true
 const cases = {
+  privacy: [{ kind: 'privacy', uid: 'sample', created: Date.now(), state: 'open', id: 'sample', version: 'sample' }],
   photo: ['Alex', 'Jordan'].map((displayName, i) => ({
     displayName, uid: String(i), email: displayName.toLowerCase() + '@example.invalid', code: '12845' + i,
   })),
@@ -7,6 +8,11 @@ const cases = {
 }
 export async function call(queue, input) {
   if (!input) return { requests: cases[queue].slice() }
+  if (queue === 'privacy') {
+    if (input.action === 'reviewed') cases.privacy = []
+    else cases.privacy[0].state = input.action
+    return { status: input.action }
+  }
   if (input.action === 'inspect') return {
     firstName: 'Taylor', lastName: 'Example', birthDate: Date.UTC(2009, 9, 21),
     email: 'taylor@example.invalid', years: ['2027', '2028'], ticket: 'sample',

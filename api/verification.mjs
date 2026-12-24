@@ -1,3 +1,4 @@
+import { emergencyPaused } from '../server/emergency.mjs'
 import { getFirebaseAccountService } from '../server/firebase-admin.mjs'
 import { createVerificationService, VerificationError } from '../server/verification-service.mjs'
 
@@ -33,6 +34,7 @@ export function createVerificationHandler({
   },
 } = {}) {
   return async function handler(req, res) {
+    if (emergencyPaused(res)) return
     res.setHeader('Allow', 'GET, POST')
     if (!isProduction()) return reply(res, 404, { error: 'Identity review is unavailable.' })
     if (!['GET', 'POST'].includes(req.method)) {
