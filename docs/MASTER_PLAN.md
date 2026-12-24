@@ -72,7 +72,6 @@ the short handoff with each PR. Do not put student details or credentials in thi
 - [ ] Jan 5–6 · Rehearse rollback and incident handling. Document privacy, consent, safety, policy and applicable legal review, including relevant Texas online dating disclosures. Verify approval and operational ownership before real enrollment.
 - [ ] Jan 7 · Report test evidence and a release decision. Keep real student interactions limited if readiness is unresolved. A working simulation alone does not establish launch readiness.
 
-Deferred until after the pilot review · subscriptions, additional cosmetics, relationship activities, Instagram exchange, voice and media messages. No paid visibility or paid retries.
 
 ## Development and handoff
 
