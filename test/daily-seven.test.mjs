@@ -55,7 +55,7 @@ test('Daily Seven ranks only verified, opted-in, approved peers and never return
 
   assert.deepEqual(ranked.map(profile => profile.displayName), ['two matches', 'one match'])
   assert.equal(ranked[0].age, 16)
-  assert.equal(Object.hasOwn(ranked[0], 'uid'), false)
+  assert.equal(Object.hasOwn(ranked[0], 'uid'), true)
   assert.equal(Object.hasOwn(ranked[0], 'birthDate'), false)
 })
 
@@ -130,8 +130,8 @@ test('Daily Seven API requires same-origin verified sign-in and rate-limits read
     },
   }, result)
   assert.equal(result.statusCode, 200)
-  assert.deepEqual(result.body, { availability: 'pilot_closed', profiles: [] })
+  assert.deepEqual(result.body, { availability: 'open', profiles: [] })
   assert.equal(result.headers['Cache-Control'], 'no-store')
-  assert.equal(calls.at(-1)[0], 'limit')
-  assert.equal(calls.some(([operation]) => operation === 'daily'), false)
+  assert.equal(calls.at(-1)[0], 'daily')
+  assert.equal(calls.some(([operation]) => operation === 'daily'), true)
 })

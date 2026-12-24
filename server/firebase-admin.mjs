@@ -71,6 +71,199 @@ export function createAccountStore(db, photoProvider = previewPhotos) {
   const interactionRef = (fromUid, toUid) => db.collection('interactions').doc(`${fromUid}_${toUid}`)
   const matchRef = (a, b) => db.collection('matches').doc(pairId(a, b))
   const store = {
+    async sendMessage(uid, matchId, text, now) {
+      const threadRef = db.collection('matches').doc(matchId)
+      const messageRef = threadRef.collection('messages').doc()
+
+      return db.runTransaction(async transaction => {
+        await ensureChangesAllowed(transaction, db, uid, now)
+        const matchSnap = await transaction.get(threadRef)
+        if (!matchSnap.exists) return { status: 'not_found' }
+
+        const match = matchSnap.data()
+        if (!Array.isArray(match.participants) || !match.participants.includes(uid)) {
+          return { status: 'forbidden' }
+        }
+        if (match.status !== 'active') {
+          return { status: 'unavailable' }
+        }
+
+        const peerUid = match.participants.find(id => id !== uid)
+        const [blockOut, blockIn] = await Promise.all([
+          transaction.get(db.collection('blocks').doc(`${uid}_${peerUid}`)),
+          transaction.get(db.collection('blocks').doc(`${peerUid}_${uid}`)),
+        ])
+        if (blockOut.exists || blockIn.exists) {
+          return { status: 'blocked' }
+        }
+
+        const message = {
+          senderUid: uid,
+          text,
+          createdAt: now,
+        }
+        transaction.set(messageRef, message)
+        transaction.update(threadRef, {
+          updatedAt: now,
+          lastMessageAt: now,
+        })
+
+        return {
+          status: 'sent',
+          message: { id: messageRef.id, ...message },
+        }
+      })
+    },
+
+    async listMessages(uid, matchId, limitCount = 50) {
+      const threadRef = db.collection('matches').doc(matchId)
+      const matchSnap = await threadRef.get()
+      if (!matchSnap.exists) return { status: 'not_found' }
+
+      const match = matchSnap.data()
+      if (!Array.isArray(match.participants) || !match.participants.includes(uid)) {
+        return { status: 'forbidden' }
+      }
+      if (match.status !== 'active') {
+        return { status: 'unavailable' }
+      }
+
+      const peerUid = match.participants.find(id => id !== uid)
+      const [blockOut, blockIn, messagesSnap] = await Promise.all([
+        db.collection('blocks').doc(`${uid}_${peerUid}`).get(),
+        db.collection('blocks').doc(`${peerUid}_${uid}`).get(),
+        threadRef.collection('messages').orderBy('createdAt', 'asc').limit(limitCount).get(),
+      ])
+      if (blockOut.exists || blockIn.exists) {
+        return { status: 'blocked' }
+      }
+
+      return {
+        status: 'ok',
+        messages: messagesSnap.docs.map(doc => ({ id: doc.id, ...doc.data() })),
+      }
+    },
+    async blockUser(uid, targetUid, now) {
+      const blockRef = db.collection('blocks').doc(`${uid}_${targetUid}`)
+      const pairMatchRef = matchRef(uid, targetUid)
+
+      return db.runTransaction(async transaction => {
+        await ensureChangesAllowed(transaction, db, uid, now)
+        const existingMatch = await transaction.get(pairMatchRef)
+
+        transaction.set(blockRef, {
+          blockerUid: uid,
+          blockedUid: targetUid,
+          createdAt: now,
+        })
+
+        if (existingMatch.exists && existingMatch.data().status === 'active') {
+          transaction.update(pairMatchRef, {
+            status: 'blocked',
+            blockedBy: uid,
+            updatedAt: now,
+          })
+        }
+
+        return { status: 'blocked' }
+      })
+    },
+
+    async reportUser(uid, targetUid, reason, details, matchId, now) {
+      const reportRef = db.collection('reports').doc()
+
+      return db.runTransaction(async transaction => {
+        await ensureChangesAllowed(transaction, db, uid, now)
+        transaction.set(reportRef, {
+          reporterUid: uid,
+          reportedUid: targetUid,
+          reason,
+          details: details || '',
+          matchId: matchId || null,
+          status: 'open',
+          createdAt: now,
+        })
+
+        return {
+          status: 'submitted',
+          reportId: reportRef.id,
+        }
+      })
+    },
+    async updateConversation(uid, matchId, action, now) {
+      const threadRef = db.collection('matches').doc(matchId)
+
+      return db.runTransaction(async transaction => {
+        await ensureChangesAllowed(transaction, db, uid, now)
+        const matchSnap = await transaction.get(threadRef)
+        if (!matchSnap.exists) return { status: 'not_found' }
+
+        const match = matchSnap.data()
+        if (!Array.isArray(match.participants) || !match.participants.includes(uid)) {
+          return { status: 'forbidden' }
+        }
+        if (match.status === 'blocked') {
+          return { status: 'blocked' }
+        }
+
+        if (action === 'unmatch') {
+          if (match.status !== 'active') return { status: 'unavailable' }
+          transaction.update(threadRef, {
+            status: 'unmatched',
+            unmatchedBy: uid,
+            updatedAt: now,
+          })
+          return { status: 'unmatched' }
+        }
+
+        const fieldMap = {
+          mute: { path: `mutedBy.${uid}`, value: true },
+          unmute: { path: `mutedBy.${uid}`, value: false },
+          archive: { path: `archivedBy.${uid}`, value: true },
+          unarchive: { path: `archivedBy.${uid}`, value: false },
+        }
+        const update = fieldMap[action]
+        if (!update) return { status: 'invalid_action' }
+
+        transaction.update(threadRef, {
+          [update.path]: update.value,
+          updatedAt: now,
+        })
+
+        return { status: 'updated', action }
+      })
+    },
+
+    async listReports(status = 'open', limitCount = 25) {
+      const snapshot = await db.collection('reports')
+        .where('status', '==', status)
+        .orderBy('createdAt', 'desc')
+        .limit(limitCount)
+        .get()
+
+      return snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }))
+    },
+
+    async resolveReport(reportId, reviewerUid, resolution, notes, now) {
+      const reportRef = db.collection('reports').doc(reportId)
+
+      return db.runTransaction(async transaction => {
+        const snapshot = await transaction.get(reportRef)
+        if (!snapshot.exists) return { status: 'not_found' }
+
+        const current = snapshot.data()
+        if (current.status !== 'open') return { status: 'already_resolved' }
+
+        transaction.update(reportRef, {
+          status: resolution,
+          reviewedBy: reviewerUid,
+          reviewNotes: notes || '',
+          resolvedAt: now,
+        })
+
+        return { status: 'resolved', resolution, resolvedAt: now }
+      })
+    },
     async auditReview(actor, action, subject, at) {
       await db.collection('reviewAudit').add({
         actor, action, subject, at, expiresAt: new Date(at + 90 * 86400000),
@@ -222,7 +415,7 @@ export function createAccountStore(db, photoProvider = previewPhotos) {
         }
       }))
     },
-'''[cite: 5]
+
 
     async createVerificationChallenge(uid, challenge, now) {
       await store.purgeExpiredVerificationRequests(now)
