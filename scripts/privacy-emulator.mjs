@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { Firestore } from 'firebase-admin/firestore'
-import { sweep } from './retention.mjs'
+import { retentionHandler } from '../api/retention.mjs'
 import { privacyHandler } from '../api/privacy.mjs'
 import { createAccountStore } from '../server/firebase-admin.mjs'
 
@@ -61,10 +61,23 @@ try {
   assert.equal((await chunk.get()).exists, false)
   await evidence.set({ status: 'pending', expiresAt: Date.now() - 1000 })
   await chunk.set({ segment: 'expired-fixture' })
-  const dry = await sweep(db)
-  assert.ok(dry.enrollmentReviews.count >= 1)
-  assert.equal((await chunk.get()).exists, true)
-  await sweep(db, { apply: true })
+  for (const mode of ['dry-run', 'apply']) {
+    const secret = randomUUID()
+    const job = retentionHandler({ database: async () => db, env: {
+      VERCEL_ENV: 'production', VERCEL_GIT_COMMIT_REF: 'main', RETENTION_MODE: mode,
+      FIREBASE_PROJECT_ID: projectId, CONFIRM_RETENTION_PROJECT: projectId, CRON_SECRET: secret,
+    } })
+    await job({ method: 'GET', headers: { authorization: 'Bearer ' + secret } }, {
+      setHeader() {}, status(code) { assert.equal(code, 200); return this },
+      json(result) { assert.equal(result.status, 'complete') },
+    })
+    const status = await call(staff, { action: 'maintenance' })
+    assert.equal(status.mode, mode)
+    assert.equal(status.state, 'complete')
+    assert.ok(status.records >= 1)
+    assert.equal(status.run, undefined)
+    assert.equal((await chunk.get()).exists, mode === 'dry-run')
+  }
   assert.equal((await chunk.get()).exists, false)
   const pause = await call(uid, { action: 'pause-changes' })
   assert.ok(pause.pausedUntil > Date.now())

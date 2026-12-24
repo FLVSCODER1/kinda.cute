@@ -192,4 +192,23 @@ with sync_playwright() as p:
         assert not errors,errors
         print(width,'OK')
         page.close()
+    # Exercise the real installed worker separately from the mocked UI flows.
+    page = browser.new_page(service_workers='allow')
+    page.goto(student)
+    page.wait_for_function('!!navigator.serviceWorker.controller')
+    page.evaluate('''async () => {
+        await fetch('/app.css?fixture=private')
+        await fetch('/api/profile')
+        await fetch('/app.css', {headers:{Authorization:'Bearer fixture'}})
+    }''')
+    keys = page.evaluate('''async () => (await Promise.all((await caches.keys()).map(async name =>
+        (await (await caches.open(name)).keys()).map(r => [r.url, r.headers.has('Authorization')])
+    ))).flat()''')
+    assert keys and all('?' not in url and '/api/' not in url and not auth for url, auth in keys)
+    page.context.set_offline(True)
+    page.reload()
+    page.locator('#offline-banner').wait_for()
+    page.click('footer [data-privacy]')
+    page.locator('#privacy-notice[open]').wait_for()
+    print('Offline reload and cache privacy OK')
     browser.close()
