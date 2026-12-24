@@ -68,3 +68,15 @@ test('safety queue forwards staff statuses only', async () => {
   })
   assert.equal(result.code, 200)
 })
+
+test('moderator gateway keeps student account controls outside the staff routes', async () => {
+  for (const action of ['export','erase','signout-all']) {
+    assert.equal((await run('privacy', { action }, () => assert.fail())).code, 400)
+  }
+  const history = await run('privacy', { action: 'history' }, (url, options) => {
+    assert.equal(options.method, 'POST')
+    assert.deepEqual(JSON.parse(options.body), { action: 'history' })
+    return Response.json({ entries: [] })
+  })
+  assert.deepEqual(history.data, { entries: [] })
+})

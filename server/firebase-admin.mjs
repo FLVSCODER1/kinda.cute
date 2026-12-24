@@ -1,3 +1,4 @@
+import { ensureWritable } from './privacy-controls.mjs'
 import { cert, getApps, initializeApp } from 'firebase-admin/app'
 import { getAuth } from 'firebase-admin/auth'
 import { FieldValue, getFirestore } from 'firebase-admin/firestore'
@@ -46,7 +47,18 @@ export function getFirebaseAccountService() {
   return { auth, db, store: createAccountStore(db) }
 }
 
-export function createAccountStore(db) {
+export function createAccountStore(db, photoProvider = previewPhotos) {
+  // An interrupted commit may have succeeded remotely. Check the current
+  // reference before discarding any newly uploaded preview image.
+  async function discardUnused(photos, profile, id) {
+    if (!photos) return
+    try {
+      if ((await profile.get()).data()?.photoId !== id) await photos.remove(id)
+    } catch {
+      console.warn('Preview photo reconciliation required.')
+    }
+  }
+
   const profileRef = (uid, photos) =>
     db.collection(photos ? 'previewPhotoDrafts' : 'profiles').doc(uid)
   const setupRef = uid => db.collection('accountSetup').doc(uid)
@@ -61,7 +73,7 @@ export function createAccountStore(db) {
       })
     },
     async getProfile(uid) {
-      const photos = previewPhotos(uid)
+      const photos = photoProvider(uid)
       const snapshot = await profileRef(uid, photos).get()
       if (!snapshot.exists) return null
       const draft = snapshot.data()
@@ -74,7 +86,7 @@ export function createAccountStore(db) {
     },
 
     async getProfileName(uid) {
-      const [snapshot] = await db.getAll(profileRef(uid, previewPhotos(uid)), {
+      const [snapshot] = await db.getAll(profileRef(uid, photoProvider(uid)), {
         fieldMask: ['displayName', 'lastName'],
       })
       return snapshot.exists ? snapshot.data() : null
@@ -112,6 +124,7 @@ export function createAccountStore(db) {
       const request = verificationRequestRef(uid)
       const challengeDocument = verificationChallengeRef(uid)
       return db.runTransaction(async transaction => {
+        await ensureWritable(transaction, db, uid)
         const existing = await transaction.get(request)
         const current = existing.data()
         if (current?.status === 'approved' ||
@@ -130,6 +143,7 @@ export function createAccountStore(db) {
       const challengeDocument = verificationChallengeRef(uid)
       const request = verificationRequestRef(uid)
       return db.runTransaction(async transaction => {
+        await ensureWritable(transaction, db, uid)
         const [challengeSnapshot, existing] = await Promise.all([
           transaction.get(challengeDocument),
           transaction.get(request),
@@ -141,7 +155,7 @@ export function createAccountStore(db) {
             !Number.isSafeInteger(input.expiresAt) || input.expiresAt <= now ||
             current?.status === 'approved' ||
             (current?.status === 'pending' && timestampMillis(current.expiresAt) > now)) return false
-        const profile = profileRef(uid, previewPhotos(uid))
+        const profile = profileRef(uid, photoProvider(uid))
         const identity = (await transaction.get(profile)).data()
         if (!identity?.displayName || !identity.lastName) return false
         transaction.update(profile, { photoVerified: false })
@@ -250,11 +264,12 @@ export function createAccountStore(db) {
     async decideVerificationRequest(uid, reviewerUid, decision, now) {
       const request = verificationRequestRef(uid)
       return db.runTransaction(async transaction => {
+        await ensureWritable(transaction, db, uid)
         const snapshot = await transaction.get(request)
         const current = snapshot.data()
         if (!snapshot.exists || current.status !== 'pending' ||
             timestampMillis(current.expiresAt) <= now) return null
-        const profile = profileRef(uid, previewPhotos(uid))
+        const profile = profileRef(uid, photoProvider(uid))
         const identity = (await transaction.get(profile)).data()
         if (decision === 'approved' && (!identity?.lastName ||
             current.displayName !== identity.displayName + ' ' + identity.lastName)) return null
@@ -298,7 +313,7 @@ export function createAccountStore(db) {
     },
 
     async createProfile(uid, value, birthDate, now) {
-      const photos = previewPhotos(uid)
+      const photos = photoProvider(uid)
       const profile = profileRef(uid, photos)
       const setup = setupRef(uid)
       const photoId = photos ? await photos.upload(value.photo) : undefined
@@ -308,6 +323,7 @@ export function createAccountStore(db) {
       let result
       try {
         result = await db.runTransaction(async transaction => {
+          await ensureWritable(transaction, db, uid)
           const [existing, existingSetup] = await Promise.all([
             transaction.get(profile),
             transaction.get(setup),
@@ -328,7 +344,7 @@ export function createAccountStore(db) {
           }
         })
       } catch (error) {
-        if (photos) await photos.remove(photoId).catch(() => console.warn('Preview photo cleanup required.'))
+        await discardUnused(photos, profile, photoId)
         throw error
       }
 
@@ -349,12 +365,13 @@ export function createAccountStore(db) {
     },
 
     async saveProfile(uid, value, now) {
-      const photos = previewPhotos(uid)
+      const photos = photoProvider(uid)
       const profile = profileRef(uid, photos)
       const setup = setupRef(uid)
       const { photo, ...fields } = value
       const stored = photos ? { ...fields, photoId: await photos.upload(photo) } : value
       const { document, previous, birthDate, nameLocked } = await db.runTransaction(async transaction => {
+        await ensureWritable(transaction, db, uid)
         const current = (await transaction.get(profile)).data()
         if (!current) return { document: null }
         const birthDate = current.birthDate ?? (await transaction.get(setup)).data()?.birthDate
@@ -378,6 +395,9 @@ export function createAccountStore(db) {
           previous: current.photoId,
           birthDate,
         }
+      }).catch(async error => {
+        await discardUnused(photos, profile, stored.photoId)
+        throw error
       })
       if (!document) {
         if (photos) await photos.remove(stored.photoId).catch(() => console.warn('Preview photo cleanup required.'))

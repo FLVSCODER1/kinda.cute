@@ -88,3 +88,12 @@ Deferred until after the pilot review · subscriptions, additional cosmetics, re
 - [x] Add a restricted safety queue, review access records, pending evidence withdrawal, a deployment pause and a dry-run-first operator erasure tool. Tested locally with synthetic records.
 - [ ] Validate the new controls against deployed storage, reviewer permissions and retention policies. Existing staff review passed in the user's testing before this change.
 - See [Settings and safety handoff](SETTINGS_HANDOFF.md) for the remaining scope, operating limits and test instructions.
+
+## Privacy and account security follow-up
+
+- [x] Save appearance and inactivity preferences locally with blocked-storage fallback.
+- [x] Add rate-limited password recovery, sign-out across devices, owner data export and recent-sign-in checks.
+- [x] Add self-service closure, protected operator recovery and dry-run retention cleanup.
+- [x] Add structured help topics, scoped staff replies, queue pagination and a restricted audit view.
+- [x] Test rules, retention, stale decisions, pagination and post-deletion writes on a disposable local Firestore emulator with simulated Auth.
+- [ ] Verify live reset delivery, session revocation, recovery, backup retention and operational ownership. See [remaining scope](SETTINGS_HANDOFF.md#what-is-still-missing).

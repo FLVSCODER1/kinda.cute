@@ -9,6 +9,9 @@ const cases = {
 export async function call(queue, input) {
   if (!input) return { requests: cases[queue].slice() }
   if (queue === 'privacy') {
+    if (input.action === 'history') return { entries: [
+      { actor: 'sample-reviewer', action: 'privacy-list', at: Date.now() },
+    ] }
     if (input.action === 'reviewed') cases.privacy = []
     else cases.privacy[0].state = input.action
     return { status: input.action }

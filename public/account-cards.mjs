@@ -2,7 +2,7 @@ import { blankProfile, clearProfile, mountEditor } from './editor.mjs'
 import { bindWrapper, tear, deal, flip } from './pack.mjs'
 import { icon, portrait } from './art.mjs'
 
-const motion = () => !matchMedia('(prefers-reduced-motion: reduce)').matches && !!Element.prototype.animate
+const motion = () => !document.documentElement.classList.contains('reduce-motion') && !matchMedia('(prefers-reduced-motion: reduce)').matches && !!Element.prototype.animate
 function element(tag, text, className) {
   const el = document.createElement(tag)
   if (text) el.textContent = text

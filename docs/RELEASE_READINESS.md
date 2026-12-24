@@ -31,7 +31,7 @@ with no fictional or peer profiles while the pilot is closed.
 - Distributed per-email signup/sign-in throttling with synthetic fail-closed tests
 - Verified sign-in and private profile setup/edit flow
 - One-time self-reported date of birth stored on the private profile; only calculated age
-  is returned, and it is not used as eligibility evidence
+  is returned by the regular profile route. The owner export can include the birthday. Self-report is not eligibility evidence.
 - Weighted Daily Seven ranking that fails closed on missing trusted eligibility,
   peer-age compatibility, opt-in, or moderation approval
 - Private Skyward screenshot submission and separate age/enrollment staff queue, with reviewer-bound decisions and evidence deletion on decision/expiry.
@@ -54,8 +54,7 @@ the deployed project.
    profile drafts as discovery candidates.
 3. Use durable shared storage on isolated deployed workers and rerun outage,
    race and deletion tests.
-4. Build real mutual-consent interactions, moderation, reporting, blocking and
-   account-deletion routes before enabling likes, matches, or messaging.
+4. Verify deployed account deletion and all required moderation, reporting and blocking safeguards. See the [settings handoff](SETTINGS_HANDOFF.md) for the remaining gaps.
 5. Exercise fictional end-to-end accounts on protected staging with
    accessibility and time-shift coverage.
 6. Approve rollback and emergency-disable procedures with named operational

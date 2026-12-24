@@ -99,6 +99,21 @@ let sessionVersion = 0
 let privacyBusy = false
 const privacyPanel = document.querySelector('#privacy-panel')
 const helpKind = document.querySelector('#help-kind')
+const helpTopic = document.querySelector('#help-topic')
+const urgentNotice = document.querySelector('#help-urgent')
+const requestTopics = {
+  safety: ['Harassment', 'Impersonation', 'Threat or immediate danger', 'Unwanted contact', 'Other safety concern'],
+  appeal: ['Photo decision', 'Enrollment decision', 'Account restriction'],
+  privacy: ['Exposed information', 'Data correction', 'Stored evidence', 'Other privacy concern'],
+  support: ['Account access', 'Technical issue', 'Other support'],
+}
+function resetTopic() {
+  urgentNotice.hidden = true
+  helpTopic.replaceChildren(...requestTopics[helpKind.value].map(label => new Option(label, label)))
+}
+helpKind.onchange = resetTopic
+helpTopic.onchange = () => { urgentNotice.hidden = helpTopic.value !== 'Threat or immediate danger' }
+resetTopic()
 const helpStatus = document.querySelector('#help-status')
 const helpList = document.querySelector('#help-list')
 const alerts = document.querySelector('#alert-settings')
@@ -116,12 +131,43 @@ alerts.onsubmit = event => {
     quietHours: { start: minutes('start'), end: minutes('end') },
   } })
 }
+const eraseForm = document.querySelector('#erase-form')
+const eraseConfirm = document.querySelector('#erase-confirm')
+const eraseButton = document.querySelector('#erase-account')
+function resetErase() {
+  eraseForm.reset()
+  eraseButton.disabled = true
+}
+eraseConfirm.oninput = () => { eraseButton.disabled = privacyBusy || eraseConfirm.value !== 'DELETE' }
+eraseForm.onsubmit = event => {
+  event.preventDefault()
+  if (privacyBusy || !eraseForm.closest('details').open || document.hidden ||
+      !eraseForm.getClientRects().length || eraseConfirm.value !== 'DELETE') return
+  resetErase()
+  if (confirm('Permanently erase this account and its primary data? You cannot undo this.')) {
+    void privacyRequest({ action: 'erase' })
+  }
+}
+document.querySelector('#export-account').onclick = () => {
+  if (confirm('Save a private copy of your profile and photos on this device?')) void privacyRequest({ action: 'export' })
+}
+document.querySelector('#revoke-sessions').onclick = () => {
+  if (confirm('Sign out on all devices, including this one?')) void privacyRequest({ action: 'signout-all' })
+}
 const verificationSection = document.querySelector('#verification-settings')
 const deletionStatus = document.querySelector('#deletion-status')
 const deletionButton = document.querySelector('#request-deletion')
 for (const section of privacyPanel.querySelectorAll('details')) {
+  // Native toggle events are queued. Clear typed consent before the new
+  // section receives focus, including keyboard activation of a summary.
+  section.querySelector('summary').addEventListener('click', () => {
+    resetErase()
+    helpStatus.textContent = ''
+  })
   section.addEventListener('toggle', () => {
+    if (section.id === 'deletion-settings' && !section.open) resetErase()
     if (!section.open || !idToken) return
+    if (['security-settings','display-settings'].includes(section.id)) return
     section.querySelector('.setting-content').append(helpStatus)
     if (!privacyBusy) helpStatus.textContent = ''
     if (section === verificationSection) refreshReview()
@@ -140,7 +186,33 @@ let currentProfile = null
 let verificationChallenge = null
 const MAX_PROFILE_PHOTO_LENGTH = 700 * 1024
 
+const recover = document.querySelector('#recover-password')
+recover.onclick = async () => {
+  const field = accountForm.elements.email
+  if (!field.reportValidity() || !confirm('Request a password reset email for ' + field.value.trim() + '?')) return
+  const epoch = sessionVersion
+  recover.disabled = true
+  accountForm.elements.password.value = ''
+  accountStatus.textContent = 'Requesting a password reset…'
+  try {
+    const response = await fetch('/api/session', {
+      method: 'POST', cache: 'no-store', redirect: 'error',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'recover', email: field.value.trim() }),
+    })
+    if (epoch !== sessionVersion || idToken || authMode !== 'signin') return
+    accountStatus.textContent = response.ok
+      ? 'If your school email is registered, check your inbox and spam folder for a reset link.'
+      : response.status === 400 ? 'Enter your student.allenisd.org email.' : 'Recovery unavailable. Try later.'
+  } catch {
+    if (epoch === sessionVersion && !idToken) accountStatus.textContent = 'Recovery unavailable. Try later.'
+  } finally {
+    recover.disabled = false
+  }
+}
+
 function setAuthMode(mode) {
+  recover.hidden = mode !== 'signin'
   authMode = mode
   const signingUp = mode === 'signup'
   authDescription.textContent = signingUp
@@ -154,12 +226,75 @@ function setAuthMode(mode) {
   document.title = `kinda. · ${signingUp ? 'Create account' : 'Sign in'}`
 }
 
+const idleChoice = document.querySelector('#idle-minutes')
+const idleDialog = document.querySelector('#idle-warning')
+const idleKey = 'kinda.idle.minutes'
+const validMinutes = value => ['5','15','30'].includes(value)
+let idleDeadline = 0
+let idleTimer
+let sessionChannel
+try {
+  const stored = localStorage.getItem(idleKey)
+  if (validMinutes(stored)) idleChoice.value = stored
+} catch { /* Device settings can be blocked. */ }
+try {
+  sessionChannel = new BroadcastChannel('kinda-session-end')
+  sessionChannel.onmessage = event => {
+    if (event.data === 'end' && idToken) clearSession('Signed out from another tab.')
+  }
+} catch { /* Other tabs will still be denied by revoked credentials. */ }
+function checkIdle() {
+  clearTimeout(idleTimer)
+  if (!idToken || !idleDeadline) return
+  const left = idleDeadline - Date.now()
+  if (left <= 0) return clearSession('Signed out after inactivity.')
+  if (left <= 60000) {
+    if (!idleDialog.open && !document.hidden) idleDialog.showModal()
+    idleTimer = setTimeout(checkIdle, left)
+  } else {
+    idleTimer = setTimeout(checkIdle, left - 60000)
+  }
+}
+function updateActivity() {
+  if (!idToken || document.hidden || idleDialog.open) return
+  if (idleDeadline && Date.now() >= idleDeadline) return checkIdle()
+  idleDeadline = Date.now() + Number(idleChoice.value) * 60000
+  checkIdle()
+}
+idleChoice.onchange = () => {
+  if (!validMinutes(idleChoice.value)) idleChoice.value = '15'
+  const status = document.querySelector('#idle-status')
+  try {
+    localStorage.setItem(idleKey, idleChoice.value)
+    status.textContent = 'Timeout saved on this device. Sign-out clears unsaved changes.'
+  } catch {
+    status.textContent = 'Storage is blocked. Timeout changed for this tab only.'
+  }
+  updateActivity()
+}
+for (const event of ['keydown', 'pointerdown', 'input', 'wheel']) {
+  document.addEventListener(event, updateActivity, { passive: true, capture: true })
+}
+document.addEventListener('visibilitychange', checkIdle)
+document.querySelector('#stay-active').onclick = () => {
+  idleDialog.close()
+  updateActivity()
+}
+idleDialog.oncancel = event => {
+  event.preventDefault()
+  clearSession('Signed out.')
+}
+document.querySelector('#exit-now').onclick = () => clearSession('Signed out.')
+
 function clearSession(message = '') {
   resetVerificationPhoto()
   photoController?.abort()
   photoController = null
   photoProcessing = false
   idToken = ''
+  clearTimeout(idleTimer)
+  idleDeadline = 0
+  if (idleDialog.open) idleDialog.close()
   sessionVersion++
   privacyBusy = false
   enrollmentBusy = false
@@ -171,9 +306,11 @@ function clearSession(message = '') {
   deletionButton.hidden = false
   for (const section of privacyPanel.querySelectorAll('details')) section.open = false
   helpKind.selectedIndex = 0
+  resetTopic()
   helpStatus.textContent = ''
   helpList.replaceChildren()
   for (const button of privacyPanel.querySelectorAll('button')) button.disabled = false
+  resetErase()
   for (const field of [profileAge, setupEmail, verificationCode, profileStatus, dailySevenStatus]) field.textContent = ''
   document.querySelector('#profile-loading').hidden = true
   startVerification.disabled = submitVerification.disabled = profileSubmit.disabled = false
@@ -203,7 +340,7 @@ function clearSession(message = '') {
   profileForm.reset()
   accountForm.reset()
   accountForm.querySelector('button[type="submit"]').disabled = false
-  accountMode.disabled = resendVerification.disabled = false
+  recover.disabled = accountMode.disabled = resendVerification.disabled = false
   photoStatus.textContent = ''
   interestHelp.textContent = 'Choose up to 12 interests from suggestions or add your own.'
   renderProfilePhoto('')
@@ -625,6 +762,7 @@ function refreshReview() {
 }
 
 function selectView(view) {
+  if (view !== 'settings') resetErase()
   dailySevenPanel.dataset.view = view
   document.querySelector('#daily-seven-title').hidden = view !== 'settings'
   for (const button of views) {
@@ -642,7 +780,8 @@ function selectView(view) {
 for (const button of views) button.addEventListener('click', () => selectView(button.dataset.view))
 document.querySelector('#refresh-review').addEventListener('click', refreshReview)
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden) refreshReview()
+  if (document.hidden) resetErase()
+  else refreshReview()
 })
 document.querySelector('#cancel-edit').addEventListener('click', () => {
   if (!idToken || profileSubmit.disabled) return
@@ -842,6 +981,7 @@ accountForm?.addEventListener('submit', async event => {
       return
     }
     idToken = body.idToken
+    updateActivity()
     privacyPanel.hidden = false
     setupEmail.textContent = `Signed in as ${body.email}.`
     authPanel.hidden = true
@@ -955,13 +1095,43 @@ async function privacyRequest(input) {
   try {
     const response = await fetch('/api/privacy', {
       method: input ? 'POST' : 'GET', cache: 'no-store', redirect: 'error',
-      headers: { Authorization: 'Bearer ' + idToken, 'Content-Type': 'application/json' },
+      signal: AbortSignal.timeout(30000),
+      headers: { Authorization: 'Bearer ' + idToken, 'Content-Type': 'application/json',
+        ...(input?.action === 'erase' ? { 'X-Confirm-Erasure': 'DELETE' } : {}) },
       body: input ? JSON.stringify(input) : undefined,
     })
     const data = await response.json()
     if (epoch !== sessionVersion) return
     if (response.status === 401) return clearSession('Sign in again to continue.')
+    if (response.status === 403 && data.status === 'reauthenticate') {
+      helpStatus.textContent = 'For your privacy, sign out and sign in again before retrying this action.'
+      return
+    }
     if (!response.ok) throw new Error()
+    if (input?.action === 'export') {
+      if (!data.account?.email) throw new Error()
+      const url = URL.createObjectURL(new Blob([JSON.stringify(data.account, null, 2)], { type: 'application/json' }))
+      const link = document.createElement('a')
+      link.download = 'kinda-private-data.json'
+      link.href = url
+      link.click()
+      setTimeout(() => URL.revokeObjectURL(url), 30000)
+      helpStatus.textContent = 'Download requested. Store your file privately.'
+      return
+    }
+    if (input?.action === 'signout-all') {
+      if (data.status !== 'revoked') throw new Error()
+      sessionChannel?.postMessage('end')
+      return clearSession('Sessions revoked. Sign in again to continue.')
+    }
+    if (input?.action === 'erase') {
+      if (['deleted','pending'].includes(data.status)) sessionChannel?.postMessage('end')
+      if (data.status === 'deleted') return clearSession('Your account and primary records were deleted.')
+      if (data.status === 'pending') return clearSession('Deletion is incomplete. Contact staff to verify the outcome.')
+      if (data.status !== 'manual') throw new Error()
+      helpStatus.textContent = 'Staff review is required. Use Request account deletion below.'
+      return
+    }
     if (input?.action === 'withdraw' && !Number.isInteger(data.withdrawn)) throw new Error()
     if (data.preferences) {
       const prefs = data.preferences
@@ -980,6 +1150,12 @@ async function privacyRequest(input) {
         const item = document.createElement('li')
         const label = [...helpKind.options].find(option => option.value === row.kind)
         item.textContent = (label?.textContent || 'Account deletion') + ' · ' + row.state + ' · ' + new Date(row.created).toLocaleDateString()
+        if (row.topic) item.append(document.createTextNode(' · ' + row.topic))
+        if (row.reply) {
+          const reply = document.createElement('p')
+          reply.textContent = row.reply
+          item.append(reply)
+        }
         helpList.append(item)
       }
       helpStatus.textContent = document.querySelector('#support-settings').open && !data.requests.length ? 'No recent requests.' : ''
@@ -995,11 +1171,19 @@ async function privacyRequest(input) {
       helpStatus.textContent = 'Request status · ' + data.status + '. Use Check requests for updates.'
     }
   } catch {
-    if (epoch === sessionVersion) helpStatus.textContent = 'Could not confirm the result. Check the status before trying again.'
+    if (epoch !== sessionVersion) return
+    if (input?.action === 'erase') {
+      return clearSession('Deletion could not be confirmed. Check with staff before retrying.')
+    }
+    if (input?.action === 'signout-all') {
+      return clearSession('This tab signed out. Sign-out on other devices could not be confirmed.')
+    }
+    helpStatus.textContent = 'Could not confirm the result. Check the status before trying again.'
   } finally {
     if (epoch === sessionVersion) {
       privacyBusy = false
       for (const button of buttons) button.disabled = false
+      eraseConfirm.oninput()
     }
   }
 }
@@ -1011,7 +1195,7 @@ deletionButton.onclick = () => {
 document.querySelector('#check-help').onclick = () => privacyRequest()
 document.querySelector('#send-help').onclick = () => {
   if (confirm('Send this request to safety staff? ' + helpKind.selectedOptions[0].textContent)) {
-    void privacyRequest({ kind: helpKind.value })
+    void privacyRequest({ kind: helpKind.value, topic: helpTopic.value })
   }
 }
 document.querySelector('#withdraw').onclick = () => {
@@ -1031,3 +1215,40 @@ document.querySelector('#withdraw').onclick = () => {
   updateEnrollmentSubmit()
   void privacyRequest({ action: 'withdraw' })
 }
+
+const colorMode = document.querySelector('#theme-mode')
+const reduceMotion = document.querySelector('#reduce-motion')
+const systemDark = matchMedia('(prefers-color-scheme: dark)')
+const displayKey = 'kinda.account.display.v1'
+function applyDisplay() {
+  const dark = colorMode.value === 'dark' || (colorMode.value === 'auto' && systemDark.matches)
+  for (const el of [document.documentElement, editorHost, discovery]) {
+    el.classList.toggle('dark', dark)
+    el.classList.toggle('reduce-motion', reduceMotion.checked)
+  }
+  document.querySelector('meta[name=theme-color]')?.setAttribute('content', dark ? '#1d141c' : '#fff7f1')
+}
+function saveDisplay() {
+  applyDisplay()
+  const status = document.querySelector('#display-status')
+  try {
+    if (colorMode.value === 'auto' && !reduceMotion.checked) localStorage.removeItem(displayKey)
+    else localStorage.setItem(displayKey, JSON.stringify({ theme: colorMode.value, reduced: reduceMotion.checked }))
+    status.textContent = 'Updated on this device.'
+  } catch {
+    status.textContent = 'Storage is blocked. Changes apply to this tab only.'
+  }
+}
+try {
+  const saved = JSON.parse(localStorage.getItem(displayKey))
+  if (['dark','light','auto'].includes(saved?.theme)) colorMode.value = saved.theme
+  reduceMotion.checked = saved?.reduced === true
+} catch { /* Keep device defaults when browser storage is disabled. */ }
+systemDark.addEventListener('change', applyDisplay)
+colorMode.onchange = reduceMotion.onchange = saveDisplay
+document.querySelector('#reset-display').onclick = () => {
+  colorMode.value = 'auto'
+  reduceMotion.checked = false
+  saveDisplay()
+}
+applyDisplay()

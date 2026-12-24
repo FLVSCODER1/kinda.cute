@@ -1,4 +1,5 @@
 // Operator-only. Use a trusted maintenance window with client writes paused.
+import { finishClosure, removePrimaryRecords } from '../server/privacy-controls.mjs'
 import { pathToFileURL } from 'node:url'
 import { previewPhotos } from '../server/cloudinary.mjs'
 
@@ -14,7 +15,18 @@ export async function erase({ db, auth }, uid, version, apply = false, photos = 
   }
   const row = (await request.get()).data()
   check(row)
-  const user = await auth.getUser(uid)
+  const lock = ref('accountClosures')
+  const user = await auth.getUser(uid).catch(async error => {
+    if (error.code !== 'auth/user-not-found' || row.state !== 'erasing') throw error
+    const closure = (await lock.get()).data()
+    if (closure?.id !== version || closure.state !== 'erasing') throw error
+    return null
+  })
+  if (!user) {
+    if (!apply) return 'Auth already removed. Closure reconciliation available.'
+    await finishClosure(db, uid, version, Date.now())
+    return 'Reconciled the interrupted closure.'
+  }
   if (!user.emailVerified || !/^[^@\s]+@student\.allenisd\.org$/i.test(user.email) ||
       user.customClaims?.verificationReviewer || user.customClaims?.safetyReviewer ||
       (user.disabled && row.state !== 'erasing')) throw new Error('Manual eligibility check required.')
@@ -24,26 +36,19 @@ export async function erase({ db, auth }, uid, version, apply = false, photos = 
   if (!apply) return 'Dry run passed. No changes made.'
   await db.runTransaction(async tx => {
     check((await tx.get(request)).data())
+    const existing = (await tx.get(lock)).data()
+    const safety = (await tx.get(db.collection('privacyCases').doc(uid + '-safety'))).data()
+    if (safety && safety.state !== 'reviewed') throw new Error('Resolve the active safety case first.')
+    if (existing && (existing.id !== version || existing.state !== 'erasing')) throw new Error('Lock changed.')
+    tx.set(lock, { id: version, started: Date.now(), state: 'erasing' })
     tx.update(request, { state: 'erasing' })
   })
   await auth.updateUser(uid, { disabled: true })
   await auth.revokeRefreshTokens(uid)
   if (provider) await provider.remove(draft.photoId)
-  const batch = db.batch()
-  for (const name of ['profiles','previewPhotoDrafts','accountSetup','identityVerificationChallenges',
-    'identityVerificationRequests','enrollmentReviews','verifiedEligibility','discoverableProfiles','notificationSettings']) {
-    batch.delete(ref(name))
-  }
-  for (const index of ['0','1','2']) {
-    batch.delete(ref('identityVerificationRequests').collection('identityVerificationRequests').doc(index))
-    batch.delete(ref('enrollmentReviews').collection('enrollmentReviewEvidence').doc(index))
-  }
-  for (const kind of ['privacy','support','appeal','safety']) {
-    batch.delete(db.collection('privacyCases').doc(uid + '-' + kind))
-  }
-  await batch.commit()
+  await removePrimaryRecords(db, uid)
   await auth.deleteUser(uid)
-  await request.delete()
+  await finishClosure(db, uid, version, Date.now())
   return 'Account and primary records removed. Check operational retention separately.'
 }
 

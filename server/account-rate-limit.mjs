@@ -1,6 +1,7 @@
 import { createHmac } from 'node:crypto'
 
 const RATE_LIMITS = {
+  recovery: { count: 3, windowMs: 60 * 60 * 1000 },
   signup: { count: 3, windowMs: 60 * 60 * 1000 },
   signin: { count: 10, windowMs: 15 * 60 * 1000 },
   resend: { count: 3, windowMs: 60 * 60 * 1000 },
@@ -25,4 +26,8 @@ export function consumeSigninRateLimit(store, email, secret, now) {
 
 export function consumeResendRateLimit(store, email, secret, now) {
   return consumeEmailRateLimit(store, email, secret, now, 'resend')
+}
+
+export function consumeRecoveryRateLimit(store, email, secret, now) {
+  return consumeEmailRateLimit(store, email, secret, now, 'recovery')
 }
