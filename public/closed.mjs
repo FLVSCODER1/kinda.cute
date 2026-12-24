@@ -224,7 +224,32 @@ function maskPassword(mask = true) {
 }
 passwordToggle.onclick = () => maskPassword(accountForm.elements.password.type !== 'password')
 document.addEventListener('visibilitychange', () => { if (document.hidden) maskPassword() })
+const schoolEmail = accountForm.elements.email
+const emailGuidance = document.querySelector('#email-guidance')
+const capsWarning = document.querySelector('#caps-warning')
+function resetEmailHint() {
+  schoolEmail.removeAttribute('aria-invalid')
+  emailGuidance.hidden = true
+  emailGuidance.textContent = ''
+}
+function validateSchoolEmail() {
+  if (!schoolEmail.reportValidity()) return false
+  if (/^[^@\s]+@student\.allenisd\.org$/i.test(schoolEmail.value.trim())) return true
+  emailGuidance.textContent = 'Use your school address ending in @student.allenisd.org.'
+  emailGuidance.hidden = false
+  schoolEmail.setAttribute('aria-invalid', 'true')
+  schoolEmail.focus()
+  return false
+}
+schoolEmail.addEventListener('input', resetEmailHint)
+for (const event of ['keydown','keyup']) {
+  accountForm.elements.password.addEventListener(event, e => {
+    capsWarning.hidden = !e.getModifierState('CapsLock')
+  })
+}
+accountForm.elements.password.addEventListener('blur', () => { capsWarning.hidden = true })
 function lockAccountForm(busy) {
+  accountForm.setAttribute('aria-busy', String(busy))
   for (const control of [authSubmit, accountMode, recover, resendVerification, passwordToggle,
     accountForm.elements.email, accountForm.elements.password, acknowledgement]) control.disabled = busy
 }
@@ -234,7 +259,7 @@ recover.onclick = async () => {
     accountStatus.textContent = 'Reconnect before requesting a password reset.'
     return
   }
-  if (!field.reportValidity() || !confirm('Request a password reset email for ' + field.value.trim() + '?')) return
+  if (!validateSchoolEmail() || !confirm('Request a password reset email for ' + field.value.trim() + '?')) return
   const epoch = sessionVersion
   const email = field.value.trim()
   lockAccountForm(true)
@@ -255,13 +280,17 @@ recover.onclick = async () => {
       : response.status === 429 ? 'Too many requests. Wait before requesting another link.'
         : response.status === 400 ? 'Enter your student.allenisd.org email.' : 'Recovery unavailable. Try later.'
   } catch {
-    if (epoch === sessionVersion && !idToken) accountStatus.textContent = 'Recovery unavailable. Try later.'
+    if (epoch === sessionVersion && !idToken) {
+      accountStatus.textContent = 'Could not confirm delivery. Check your inbox and spam folder before retrying.'
+    }
   } finally {
     if (epoch === sessionVersion) lockAccountForm(false)
   }
 }
 
 function setAuthMode(mode) {
+  resetEmailHint()
+  capsWarning.hidden = true
   maskPassword()
   recover.hidden = mode !== 'signin'
   authMode = mode
@@ -402,7 +431,6 @@ function clearSession(message = '') {
   authPanel.hidden = false
   profileForm.reset()
   accountForm.reset()
-  accountForm.querySelector('button[type="submit"]').disabled = false
   lockAccountForm(false)
   maskPassword()
   photoStatus.textContent = ''
@@ -995,8 +1023,8 @@ accountMode?.addEventListener('click', () => {
 accountForm?.addEventListener('submit', async event => {
   const epoch = sessionVersion
   event.preventDefault()
-  const submit = accountForm.querySelector('button[type="submit"]')
-  if (submit.disabled) return
+  if (authSubmit.disabled) return
+  if (authMode === 'signup' && !validateSchoolEmail()) return
   const resending = authMode === 'signin' && event.submitter === resendVerification
   if (!navigator.onLine) {
     accountStatus.textContent = 'Reconnect to continue. Nothing was sent.'
@@ -1171,6 +1199,7 @@ function showAccountActivity(data) {
   showReceipts(data.history)
   const list = document.querySelector('#app-sessions')
   list.replaceChildren()
+  if (!data.sessions?.length) list.textContent = 'No session details available.'
   for (const row of data.sessions || []) {
     const item = document.createElement('p')
     item.textContent = (row.current ? 'This session' : 'Other session') + ' · started ' +
@@ -1210,7 +1239,7 @@ async function privacyRequest(input) {
   const section = privacyPanel.querySelector('details[open] .setting-content')
   const container = section || privacyPanel
   container.append(helpStatus)
-  helpStatus.textContent = 'Checking…'
+  helpStatus.textContent = input ? 'Sending request…' : 'Refreshing settings…'
   if (!input) helpList.replaceChildren()
   try {
     const response = await fetch('/api/privacy', {
@@ -1332,7 +1361,21 @@ async function privacyRequest(input) {
     if (input?.action === 'signout-all') {
       return clearSession('This tab signed out. Sign-out on other devices could not be confirmed.')
     }
-    helpStatus.textContent = 'Could not confirm the result. Check the status before trying again.'
+    if (!input) {
+      helpStatus.textContent = 'Could not refresh settings. Previously loaded information may be out of date.'
+      const retry = document.createElement('button')
+      retry.type = 'button'
+      retry.className = 'mode-switch'
+      retry.textContent = 'Retry loading settings'
+      retry.onclick = () => {
+        helpStatus.tabIndex = -1
+        helpStatus.focus()
+        void privacyRequest()
+      }
+      helpStatus.append(retry)
+    } else {
+      helpStatus.textContent = 'Could not confirm the result. Check the status before trying again.'
+    }
   } finally {
     if (epoch === sessionVersion) {
       privacyBusy = false

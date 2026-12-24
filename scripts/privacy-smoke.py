@@ -75,7 +75,12 @@ with sync_playwright() as p:
         page.locator('#offline-banner').wait_for()
         page.context.set_offline(False)
         page.locator('#offline-banner').wait_for(state='hidden')
+        page.fill('#account-email','sample@example.invalid')
+        page.click('#recover-password')
+        page.locator('#email-guidance').wait_for()
+        assert page.evaluate("document.activeElement.id === 'account-email'")
         page.fill('#account-email','sample@student.allenisd.org')
+        assert not page.is_visible('#email-guidance')
         page.fill('#account-password','mock-test-only')
         page.click('#toggle-password')
         assert page.get_attribute('#account-password','type') == 'text'
@@ -92,7 +97,12 @@ with sync_playwright() as p:
         page.fill('#account-password','mock-test-only')
         assert page.get_attribute('#account-password','type') == 'password'
         page.click('#auth-submit')
+        page.route('**/api/privacy', lambda route: route.fulfill(status=503, json={'status':'unavailable'}), times=1)
         page.click('[data-view=settings]')
+        with page.expect_request('**/api/privacy') as retry:
+            page.get_by_text('Retry loading settings', exact=True).click()
+        assert retry.value.method == 'GET'
+        page.locator('#app-sessions p').wait_for(state='attached')
         assert page.input_value('#account-password') == ''
         if os.environ.get('SETTINGS_SCREENSHOTS'):
             page.locator('#daily-seven-panel').screenshot(path=f'/workspace/settings-{width}.png')
@@ -180,7 +190,9 @@ with sync_playwright() as p:
         page.click('[data-type=privacy]')
         page.select_option('[aria-label="Priority"]', '3')
         page.get_by_text('0 of 1 in this batch').wait_for()
-        page.select_option('[aria-label="Priority"]', '')
+        page.get_by_text('Clear filters',exact=True).click()
+        assert page.evaluate("document.activeElement.getAttribute('aria-label') === 'Category'")
+        assert page.input_value('[aria-label="Priority"]') == ''
         page.select_option('[aria-label="Category"]', 'safety')
         page.get_by_text('0 of 1 in this batch').wait_for()
         page.select_option('[aria-label="Category"]', 'privacy')
@@ -220,6 +232,27 @@ with sync_playwright() as p:
         assert not errors,errors
         print(width,'OK')
         page.close()
+    # An unrelated case in the middle of a batch must stay out of filtered navigation.
+    page = browser.new_page(viewport={'width':320,'height':700})
+    client = (root / 'moderator/dist/client.mjs').read_text()
+    client += '''
+for (const [kind, topic] of [['support','Technical issue'],['privacy','Stored evidence']]) {
+      cases.privacy.push({...cases.privacy[0], kind, topic, id:topic})
+    }'''
+    page.route('**/client.mjs', lambda route: route.fulfill(body=client,content_type='text/javascript'))
+    page.goto(moderator)
+    page.click('[data-type=privacy]')
+    page.select_option('[aria-label="Category"]','privacy')
+    page.get_by_text('2 of 3 in this batch').wait_for()
+    page.get_by_text('Data correction',exact=True).click()
+    page.get_by_text('Next request',exact=True).click()
+    page.get_by_text('Topic · Stored evidence',exact=True).wait_for()
+    page.get_by_text('Back to list',exact=True).click()
+    assert page.input_value('[aria-label="Category"]') == 'privacy'
+    assert page.locator('.case-list button:focus b').inner_text() == 'Stored evidence'
+    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+    page.close()
+    print('Filtered keyboard navigation OK')
     # Exercise the real installed worker separately from the mocked UI flows.
     page = browser.new_page(service_workers='allow')
     page.goto(student)

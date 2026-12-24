@@ -683,3 +683,19 @@ html.reduce-motion *, html.reduce-motion *::before, html.reduce-motion *::after 
   cursor: pointer;
 }
 #toggle-password:focus-visible { outline: 2px solid currentColor }
+
+.account-hint {
+  margin: 0 0 4px;
+  font-size: .875rem;
+  line-height: 1.45;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+#account-email[aria-invalid=true] { border: 2px solid var(--accent) }
+#account-status:not(:empty) { font-size: .875rem; line-height: 1.5; overflow-wrap: anywhere }
+.welcome .mode-switch { min-height: 44px; margin-top: 6px }
+.welcome button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px }
+@media (max-width: 480px) {
+  #account-form input:not([type=checkbox]) { font-size: 16px }
+  .welcome .mode-switch { width: 100% }
+}
