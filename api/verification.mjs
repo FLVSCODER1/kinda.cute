@@ -1,3 +1,4 @@
+import { ChangesPaused } from '../server/privacy-controls.mjs'
 import { emergencyPaused } from '../server/emergency.mjs'
 import { getFirebaseAccountService } from '../server/firebase-admin.mjs'
 import { createVerificationService, VerificationError } from '../server/verification-service.mjs'
@@ -71,6 +72,7 @@ export function createVerificationHandler({
       if (req.method === 'GET') return reply(res, 200, { verification: await service.status(token) })
       return reply(res, 201, await service.submit(token, req.body))
     } catch (error) {
+      if (error instanceof ChangesPaused) return reply(res, 423, { error: error.message })
       if (error instanceof VerificationError) return reply(res, error.status, { error: error.message })
       console.error('Verification request failed.')
       return reply(res, 503, { error: 'Verification is temporarily unavailable.' })

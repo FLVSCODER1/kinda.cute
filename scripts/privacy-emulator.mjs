@@ -66,6 +66,12 @@ try {
   assert.equal((await chunk.get()).exists, true)
   await sweep(db, { apply: true })
   assert.equal((await chunk.get()).exists, false)
+  const pause = await call(uid, { action: 'pause-changes' })
+  assert.ok(pause.pausedUntil > Date.now())
+  await assert.rejects(store.saveProfile(uid, { displayName: 'Blocked' }, Date.now()), /Changes are paused/)
+  await assert.rejects(store.createVerificationChallenge(uid, {}, Date.now()), /Changes are paused/)
+  assert.equal((await call(uid, { action: 'withdraw' })).withdrawn, 0)
+  assert.equal((await call(uid, { action: 'resume-changes' })).pausedUntil, null)
   const prefs = (await call(uid)).preferences
   await call(uid, { preferences: { ...prefs, muteAll: true } })
   assert.equal((await call(uid)).preferences.muteAll, true)
@@ -73,10 +79,15 @@ try {
   const queue = await call(staff)
   const item = queue.requests.find(row => row.uid === uid)
   assert.ok(item)
-  const decision = { id: item.id, action: 'reviewed', version: item.version, reply: 'unchanged' }
+  await call(staff, { action: 'claim', id: item.id, version: item.version })
+  const claimed = (await call(staff)).requests.find(row => row.id === item.id)
+  assert.equal(claimed.assignment, 'mine')
+  const decision = { id: item.id, action: 'reviewed', version: claimed.version, reply: 'unchanged' }
   await call(staff, decision)
   await call(staff, decision, 409)
   assert.match((await call(uid)).requests[0].reply, /original decision/)
+  const resolved = (await call(staff, { action: 'resolved' })).requests.find(row => row.id === item.id)
+  assert.deepEqual(resolved.events.map(entry => entry.action), ['opened','claim','reviewed'])
   // Exercise Firestore's actual cursor semantics with a full page and overflow.
   const extra = Array.from({ length: 103 }, (_, i) => db.collection('privacyCases').doc(prefix + '-' + i))
   const populate = db.batch()

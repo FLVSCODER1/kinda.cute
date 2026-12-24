@@ -1,3 +1,4 @@
+import { ChangesPaused } from '../server/privacy-controls.mjs'
 import { emergencyPaused } from '../server/emergency.mjs'
 import { AccountError, createAccountService } from '../server/account-service.mjs'
 import { getFirebaseAccountService } from '../server/firebase-admin.mjs'
@@ -65,6 +66,7 @@ export default async function handler(req, res) {
       : await service.saveProfile(token, req.body)
     return reply(res, 200, { profile })
   } catch (error) {
+    if (error instanceof ChangesPaused) return reply(res, 423, { error: error.message })
     if (error instanceof AccountError) return reply(res, error.status, { error: error.message })
     console.error('Account profile request failed.')
     return reply(res, 503, { error: 'Account service is temporarily unavailable.' })

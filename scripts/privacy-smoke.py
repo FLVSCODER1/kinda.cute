@@ -37,7 +37,7 @@ class Fixture(SimpleHTTPRequestHandler):
             '/api/verification': dict(verification=dict(status='approved')),
             '/api/enrollment': dict(status='available'),
             '/api/daily-seven': dict(availability='pilot_closed', profiles=[]),
-            '/api/privacy': dict(status={'erase': 'deleted', 'signout-all': 'revoked'}.get(action, 'open'),
+            '/api/privacy': dict(pausedUntil=4102444800000 if action == 'pause-changes' else None, status={'erase': 'deleted', 'signout-all': 'revoked'}.get(action, 'open'),
                                  account={'email': 'sample@example.invalid'}, withdrawn=0, preferences=prefs, requests=[
                 dict(kind='privacy', state='open', created=1800000000000)]),
         }.get(self.path, {})).encode())
@@ -60,6 +60,19 @@ with sync_playwright() as p:
         page.on('pageerror',lambda e:errors.append(str(e)))
         page.on('dialog', lambda d:d.accept())
         page.goto(student)
+        page.click('footer [data-privacy]')
+        page.locator('#privacy-notice[open]').wait_for()
+        page.keyboard.press('Escape')
+        assert not page.is_visible('#privacy-notice')
+        page.click('#account-mode')
+        assert not page.locator('#privacy-ack').evaluate('(field) => field.checkValidity()')
+        page.check('#privacy-ack')
+        page.click('#account-mode')
+        assert not page.is_checked('#privacy-ack')
+        page.context.set_offline(True)
+        page.locator('#offline-banner').wait_for()
+        page.context.set_offline(False)
+        page.locator('#offline-banner').wait_for(state='hidden')
         page.fill('#account-email','sample@student.allenisd.org')
         page.click('#recover-password')
         page.get_by_text('If your school email is registered', exact=False).wait_for()
@@ -76,6 +89,10 @@ with sync_playwright() as p:
         if os.environ.get('SETTINGS_SCREENSHOTS'):
             page.locator('#daily-seven-panel').screenshot(path=f'/workspace/dark-{width}.png')
         page.click('#security-settings summary')
+        page.click('#pause-changes')
+        page.locator('#resume-changes').wait_for()
+        page.click('#resume-changes')
+        page.get_by_text('Changes resumed.', exact=True).wait_for()
         with page.expect_download() as private_file:
             page.click('#export-account')
         assert json.loads(private_file.value.path().read_text()) == {'email': 'sample@example.invalid'}
@@ -142,16 +159,36 @@ with sync_playwright() as p:
         page.get_by_text('Signed out after inactivity.').wait_for()
         page.goto(moderator)
         page.click('[data-type=privacy]')
+        page.select_option('[aria-label="Category"]', 'safety')
+        page.get_by_text('0 of 1 in this batch').wait_for()
+        page.select_option('[aria-label="Category"]', 'privacy')
+        page.click('.case-list button')
+        page.get_by_text('Assign to me for 30 minutes',exact=True).click()
+        page.select_option('[aria-label="Case status"]', 'mine')
+        page.click('.case-list button')
+        page.get_by_text('Release assignment',exact=True).click()
+        page.click('.case-list button')
         page.get_by_text('Escalate',exact=True).click()
+        page.click('.case-list button')
         page.select_option('select[aria-label="Response when marking reviewed"]', 'followup')
         page.get_by_text('Mark reviewed',exact=True).click()
         page.get_by_text('No pending requests.',exact=False).wait_for()
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        page.click('[data-type=resolved]')
+        page.click('.case-list button')
+        page.get_by_text('Case activity', exact=True).wait_for()
+        assert not page.is_visible('button:has-text("Mark reviewed")')
         page.click('[data-type=history]')
         page.get_by_text('Recent review activity').wait_for()
         page.get_by_text('Staff ID · sample-reviewer').wait_for()
+        page.fill('[aria-label="Search recent events"]','missing')
+        page.get_by_text('0 of 1 recent events').wait_for()
+        page.fill('[aria-label="Search recent events"]','reviewer')
+        page.get_by_text('1 of 1 recent events').wait_for()
         page.keyboard.press('Escape')
         assert not page.is_visible('.audit-log')
+        page.click("[data-type=maintenance]")
+        page.get_by_text("3 expired records identified. No records removed.").wait_for()
         assert not errors,errors
         print(width,'OK')
         page.close()

@@ -19,6 +19,7 @@
       <a class="brand" href="/" aria-label="kinda. home">kinda<span>.</span></a>
       <button class="install" id="install" type="button">Install app</button>
     </header>
+    <p id="offline-banner" role="status" hidden>Offline. You can read the privacy notice or sign out. Changes and uploads are never queued.</p>
     <main>
       <section class="welcome" aria-labelledby="welcome-title">
         <img class="app-mark" src="/app-icon-192.png" alt="" width="96" height="96" />
@@ -32,6 +33,10 @@
           <input id="account-email" name="email" type="email" autocomplete="email" required />
           <label for="account-password">Password</label>
           <input id="account-password" name="password" type="password" autocomplete="current-password" minlength="8" maxlength="128" required />
+          <div id="signup-notice" hidden>
+            <button type="button" class="mode-switch" data-privacy>Read the privacy notice</button>
+            <label class="notice-check"><input id="privacy-ack" type="checkbox"> I have read how my account data will be used.</label>
+          </div>
           <button id="auth-submit" class="closed" type="submit">Sign in</button>
         </form>
         <p id="account-status" class="footnote" role="status" aria-live="polite"></p>
@@ -203,6 +208,7 @@
                 <span>Privacy &amp; help<small>Safety concerns, appeals and request history</small></span>
               </summary>
               <div class="setting-content">
+                <button type="button" data-privacy>Read the privacy notice</button>
                 <p>Requests are linked to your account. Authorized safety staff can see your account ID and request category. This queue is not monitored for emergencies. For immediate danger, contact local emergency services or a trusted adult.</p>
                 <label for="help-kind">Request type</label>
                 <select id="help-kind">
@@ -231,6 +237,11 @@
                 <h2>Personal data</h2>
                 <p>Your JSON download includes your profile and photos, preferences, review status and requests. It excludes verification images, staff notes and credentials. Keep it off shared devices.</p>
                 <button id="export-account" type="button">Download my data</button>
+                <h2>Pause changes</h2>
+                <p>Stop profile edits and new verification uploads for 24 hours. You can still request help, withdraw evidence and use privacy controls.</p>
+                <p role="status" id="pause-status"></p>
+                <button id="pause-changes" type="button">Pause changes for 24 hours</button>
+                <button hidden id="resume-changes" type="button">Resume changes</button>
                 <h2>Shared devices</h2>
                 <label for="idle-minutes">Sign out this tab after inactivity</label>
                 <select id="idle-minutes">
@@ -273,8 +284,26 @@
     </main>
     <footer>
       <span>kinda. · Allen High pilot</span>
-      <span>Safety comes before launch.</span>
+      <button class="mode-switch" type="button" data-privacy>Privacy notice</button>
     </footer>
+    <dialog id="privacy-notice" aria-labelledby="privacy-title">
+      <header>
+        <h2 id="privacy-title">Privacy notice</h2>
+        <button id="close-notice" class="mode-switch" type="button" autofocus>Close</button>
+      </header>
+      <p>This pilot keeps student discovery closed. Your school email alone does not prove your age or enrollment.</p>
+      <h3>What is stored</h3>
+      <p>Firebase handles your sign-in. The app stores your school email, profile information, birthday, photos, preferences and requests. Keep passwords, contact details and other people’s information out of uploads.</p>
+      <h3>Who can review information</h3>
+      <p>Authorized reviewers can see the information needed to review your submission. Photo and enrollment checks ask for separate permission. Safety staff can see your account ID, request category, topic and case activity. Review access is logged.</p>
+      <h3>How long it stays</h3>
+      <p>Pending evidence is marked for removal after expiry. A decision or withdrawal removes pending image records. Closed help requests have a 30-day retention target and review logs have a 90-day target. Cleanup can take longer. Open cases, backups and service logs have separate retention.</p>
+      <h3>Your choices</h3>
+      <p>In Settings you can withdraw evidence, pause edits and uploads, download your data, request corrections or delete your account. If a safety case is open, ask staff for help with deletion.</p>
+      <h3>On this device</h3>
+      <p>Appearance and inactivity preferences may stay after sign-out. Offline storage holds the app shell. Downloads stay wherever you save them. On a shared device, sign out and remove downloaded files.</p>
+      <p>For an immediate threat, seek help from a trusted adult or local emergency services. The support queue is not an emergency service.</p>
+    </dialog>
     <dialog id="idle-warning" aria-labelledby="idle-title">
       <h2 id="idle-title">Still here?</h2>
       <p>For privacy, this tab will sign out in less than a minute. Unsaved changes will be cleared.</p>

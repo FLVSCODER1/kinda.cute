@@ -1,4 +1,4 @@
-import { ensureWritable } from './privacy-controls.mjs'
+import { ensureWritable, ensureChangesAllowed } from './privacy-controls.mjs'
 import { createHash, randomUUID } from 'node:crypto'
 import { eligibility } from '../src/eligibility.mjs'
 import { currentFirebaseIdentity, isVerificationReviewer } from './firebase-identity.mjs'
@@ -112,7 +112,7 @@ export function enrollmentWorkflow({ auth, db, store, policy, clock = Date.now }
       if (!screenshot) return null
       return db.runTransaction(async tx => {
         const now = clock()
-        await ensureWritable(tx, db, uid)
+        await ensureChangesAllowed(tx, db, uid, now)
         const requestRef = queue.doc(uid)
         const row = (await tx.get(requestRef)).data()
         const identity = (await tx.get(ref('identityVerificationRequests', uid))).data()

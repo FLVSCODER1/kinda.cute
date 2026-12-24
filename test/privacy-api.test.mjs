@@ -6,7 +6,7 @@ function fixture({ age = 0, failDelete = false } = {}) {
   const actions = []
   const rows = new Map()
   const audit = []
-  const ref = path => ({ path, get: async () => snapshot(path), set: data => rows.set(path, data), collection: group => collection(path + '/' + group) })
+  const ref = path => ({ path, id: path.split('/').pop(), get: async () => snapshot(path), set: data => rows.set(path, data), collection: group => collection(path + '/' + group) })
   const snapshot = path => ({ exists: rows.has(path), id: path.split('/').pop(), data: () => rows.get(path) })
   const collection = name => ({
     doc: (key = 'auto') => ref(name + '/' + key),
@@ -20,7 +20,7 @@ function fixture({ age = 0, failDelete = false } = {}) {
         startAfter(cursor) { after = cursor.id; return query },
         limit: n => ({ get: () => ({
           docs: [...rows.keys()].sort().filter(path => path.startsWith(name + '/') &&
-            path.split('/').pop() > after && values.includes(rows.get(path)[key])).slice(0, n).map(snapshot),
+            path.split('/').pop() > after && (operator === '==' ? values === rows.get(path)[key] : values.includes(rows.get(path)[key]))).slice(0, n).map(snapshot),
         }) }),
       }
       return query
@@ -40,7 +40,7 @@ function fixture({ age = 0, failDelete = false } = {}) {
     update: (r, fields) => rows.set(r.path, { ...rows.get(r.path), ...fields }),
   }) }
   async function call(uid, body, headers = {}, allowed = true) {
-    const verificationReviewer = ['staff','basic','revoked'].includes(uid)
+    const verificationReviewer = ['staff','secondStaff','basic','revoked'].includes(uid)
     const email = uid + (verificationReviewer ? '@example.invalid' : '@student.allenisd.org')
     const auth = {
       updateUser: async (owner, fields) => actions.push(['disable', owner, fields.disabled]),
@@ -53,7 +53,7 @@ function fixture({ age = 0, failDelete = false } = {}) {
         auth_time: Math.floor(Date.now() / 1000) - age,
         safetyReviewer: uid !== 'basic' }),
       getUser: async () => ({ email, emailVerified: true,
-        customClaims: { verificationReviewer, safetyReviewer: uid === 'staff' } }),
+        customClaims: { verificationReviewer, safetyReviewer: ['staff','secondStaff'].includes(uid) } }),
     }
     const handler = privacyHandler(() => ({ db, auth, store: { consumeRateLimit: () => allowed,
       getProfile: async owner => rows.get('profiles/' + owner) } }))
@@ -254,6 +254,13 @@ test('staff can only send predefined replies and updates invalidate older decisi
   assert.equal(response.version, undefined)
   const urgent = await call('student', { kind: 'safety', topic: 'Threat or immediate danger' })
   assert.equal(urgent.data.status, 'escalated')
+  for (const topic of ['Harassment', 'Impersonation']) {
+    await call('student', { kind: 'safety', topic })
+    const first = (await call('staff')).data.requests[0]
+    assert.equal(first.topic, topic)
+    assert.equal(first.dangerReported, true)
+    assert.equal(first.state, 'escalated')
+  }
 })
 test('audit history is staff-only, excludes subjects, and logs access', async () => {
   const { call, audit } = fixture()
@@ -280,4 +287,76 @@ test('queue cursor preserves the next batch across client sorting', async () => 
   assert.equal(next.requests.length,5)
   assert.equal(next.next,null)
   assert.equal((await call('staff', { action: 'page', after: 'invalid/path' })).code,400)
+})
+
+test('assignments are exclusive, expire, and leave an owner-safe case history', async () => {
+  const { rows, call } = fixture()
+  await call('student', { kind: 'support', topic: 'Technical issue' })
+  const item = async id => (await call(id)).data.requests[0]
+  const decide = async (id, action) => {
+    const { id: key, version } = await item(id)
+    return call(id, { action, id: key, version })
+  }
+  assert.equal((await decide('staff','claim')).code, 200)
+  assert.equal((await item('staff')).assignment, 'mine')
+  assert.equal((await item('secondStaff')).assignment, 'busy')
+  for (const action of ['claim','reviewed','release','escalated']) {
+    assert.equal((await decide('secondStaff',action)).code, 409)
+  }
+  assert.equal((await decide('staff','release')).code, 200)
+  await decide('staff','claim')
+  const record = rows.get('privacyCases/student-support')
+  record.leaseUntil = Date.now() - 1
+  assert.equal((await decide('secondStaff','claim')).code, 200)
+  assert.equal((await decide('secondStaff','reviewed')).code, 200)
+  const student = await item('student')
+  assert.doesNotMatch(JSON.stringify(student), /secondStaff|assignee|leaseUntil|version/)
+  assert.deepEqual(student.events.map(event => event.action), ['opened','claim','release','claim','claim','reviewed'])
+  const resolved = (await call('staff',{ action: 'resolved' })).data.requests[0]
+  assert.equal(resolved.state, 'reviewed')
+  rows.get('privacyCases/student-support').updated = Date.now() - 31 * 86400000
+  assert.deepEqual((await call('staff',{ action: 'resolved' })).data.requests, [])
+})
+test('an appeal cannot be claimed or resolved by the reviewer of the original decision', async () => {
+  for (const [topic, name] of [['Photo decision','identityVerificationRequests'],['Enrollment decision','enrollmentReviews']]) {
+    const { call, rows } = fixture()
+    rows.set(name + '/student', { reviewedBy: 'staff' })
+    await call('student', { kind: 'appeal', topic })
+    const [{ id, version }] = (await call('staff')).data.requests
+    for (const action of ['claim','reviewed']) {
+      assert.equal((await call('staff', { action, id, version })).code, 409)
+    }
+    assert.equal((await call('secondStaff', { action: 'reviewed', id, version })).code, 200)
+  }
+})
+test('a pause protects only the owner and cannot be started or removed with stale credentials', async () => {
+  const { call } = fixture()
+  const until = (await call('student',{ action: 'pause-changes' })).data.pausedUntil
+  assert.ok(until > Date.now())
+  assert.equal((await call('student')).data.pausedUntil, until)
+  assert.equal((await call('other')).data.pausedUntil, null)
+  assert.equal((await call('student',{ kind: 'appeal' })).code, 200)
+  assert.equal((await call('student',{ action: 'withdraw' })).code, 200)
+  assert.equal((await call('student',{ action: 'resume-changes' })).data.pausedUntil, null)
+  for (const action of ['pause-changes','resume-changes']) {
+    assert.equal((await fixture({age: 400}).call('student',{ action })).code,403)
+    assert.equal((await call('student',{ action, uid: 'other' })).code,400)
+  }
+})
+
+test('only safety staff see sanitized retention status and stale job warnings', async () => {
+  const { call, rows, audit } = fixture()
+  rows.set('accountClosures/private-owner', { state: 'erasing', started: Date.now() - 920000 })
+  rows.set('accountClosures/recent', { state: 'erasing', started: Date.now() })
+  const notice = (await call('staff', { action: 'maintenance' })).data
+  assert.deepEqual(notice.closures, { stalled: 1, capped: false })
+  assert.equal(JSON.stringify(notice).includes('private-owner'), false)
+  rows.set('maintenance/retention', { state: 'running', started: Date.now() - 310000, run: 'private' })
+  for (const id of ['student', 'basic', 'revoked']) {
+    assert.notEqual((await call(id, { action: 'maintenance' })).code, 200)
+  }
+  const { data } = await call('staff',{ action: 'maintenance' })
+  assert.equal(data.stale,true)
+  assert.equal(data.run,undefined)
+  assert.equal(audit.at(-1).action,'maintenance-read')
 })

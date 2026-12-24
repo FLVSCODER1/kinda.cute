@@ -1,0 +1,78 @@
+import { randomUUID } from 'node:crypto'
+
+const day = 86400000
+const lease = 30 * 60000
+const replies = new Map([
+  ['reviewed', 'Staff finished reviewing this request.'],
+  ['unchanged', 'Staff reviewed your appeal and the original decision stands.'],
+  ['recheck', 'Staff requested another review. Check Verification for updates.'],
+  ['followup', 'Staff need more information. Please contact your school office through an official channel.'],
+  ['safety', 'Staff reviewed the concern. If you are still at risk, please contact a trusted adult now.'],
+])
+const decisionSource = new Map([
+  ['Photo decision', 'identityVerificationRequests'],
+  ['Enrollment decision', 'enrollmentReviews'],
+])
+
+export function validDecision(input) {
+  if (!input || typeof input.id !== 'string' || !/^[\w-]{1,145}$/.test(input.id) ||
+      typeof input.version !== 'string' || !/^[\w-]{1,128}$/.test(input.version)) return false
+  const fields = Object.keys(input).sort().join()
+  if (fields === 'action,id,reply,version') return input.action === 'reviewed' && replies.has(input.reply)
+  return fields === 'action,id,version' && ['claim','release','escalated','reviewed'].includes(input.action)
+}
+
+export function assignment(row, uid, now) {
+  if (!row.assignee || !(row.leaseUntil > now)) return 'available'
+  return row.assignee === uid ? 'mine' : 'busy'
+}
+
+export function timeline(row, now) {
+  const events = Array.isArray(row?.events) ? row.events : []
+  return events.filter(event => event.at > now - 30 * day && event.at <= now)
+    .map(({ action, at }) => ({ action, at })).slice(-20)
+}
+
+export function appendEvent(row, action, at) {
+  return [...timeline(row, at).slice(-19), { action, at }]
+}
+
+export async function updateCase({ db, ref, input, uid, now, audit, record }) {
+  return db.runTransaction(async tx => {
+    const row = (await tx.get(ref)).data()
+    const { action } = input
+    if (!row || row.version !== input.version || !['open','escalated'].includes(row.state) ||
+        row.state === action || row.owner === uid || ref.id !== row.owner + '-' + row.kind) return false
+    const assigned = assignment(row, uid, now)
+    if (assigned === 'busy' || (action === 'release' && assigned !== 'mine') ||
+        (action === 'claim' && assigned !== 'available')) return false
+
+    // An appeal must not be resolved or reserved by the original decision maker.
+    const source = row.kind === 'appeal' && decisionSource.get(row.topic)
+    if (source && ['claim', 'reviewed'].includes(action)) {
+      const decision = (await tx.get(db.collection(source).doc(row.owner))).data()
+      if (decision?.reviewedBy === uid) return false
+    }
+    if (['unchanged','recheck'].includes(input.reply) && row.kind !== 'appeal') return false
+    if (input.reply === 'safety' && row.kind !== 'safety') return false
+    const patch = { updated: now, version: randomUUID(), events: appendEvent(row, action, now) }
+    if (action === 'claim') {
+      patch.assignee = uid
+      patch.leaseUntil = now + lease
+    } else {
+      patch.assignee = null
+      patch.leaseUntil = 0
+    }
+    if (action === 'reviewed') {
+      patch.state = action
+      patch.reply = replies.get(input.reply || 'reviewed')
+      patch.expiresAt = new Date(now + 30 * day)
+    } else if (action === 'escalated') {
+      patch.state = action
+      patch.reply = 'Staff flagged your request for further review.'
+    }
+    tx.update(ref, patch)
+    tx.set(audit.doc(), record(action, input.id))
+    return true
+  })
+}

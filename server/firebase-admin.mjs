@@ -1,4 +1,4 @@
-import { ensureWritable } from './privacy-controls.mjs'
+import { ensureWritable, ensureChangesAllowed } from './privacy-controls.mjs'
 import { cert, getApps, initializeApp } from 'firebase-admin/app'
 import { getAuth } from 'firebase-admin/auth'
 import { FieldValue, getFirestore } from 'firebase-admin/firestore'
@@ -124,7 +124,7 @@ export function createAccountStore(db, photoProvider = previewPhotos) {
       const request = verificationRequestRef(uid)
       const challengeDocument = verificationChallengeRef(uid)
       return db.runTransaction(async transaction => {
-        await ensureWritable(transaction, db, uid)
+        await ensureChangesAllowed(transaction, db, uid, now)
         const existing = await transaction.get(request)
         const current = existing.data()
         if (current?.status === 'approved' ||
@@ -143,7 +143,7 @@ export function createAccountStore(db, photoProvider = previewPhotos) {
       const challengeDocument = verificationChallengeRef(uid)
       const request = verificationRequestRef(uid)
       return db.runTransaction(async transaction => {
-        await ensureWritable(transaction, db, uid)
+        await ensureChangesAllowed(transaction, db, uid, now)
         const [challengeSnapshot, existing] = await Promise.all([
           transaction.get(challengeDocument),
           transaction.get(request),
@@ -323,7 +323,7 @@ export function createAccountStore(db, photoProvider = previewPhotos) {
       let result
       try {
         result = await db.runTransaction(async transaction => {
-          await ensureWritable(transaction, db, uid)
+          await ensureChangesAllowed(transaction, db, uid, now)
           const [existing, existingSetup] = await Promise.all([
             transaction.get(profile),
             transaction.get(setup),
@@ -371,7 +371,7 @@ export function createAccountStore(db, photoProvider = previewPhotos) {
       const { photo, ...fields } = value
       const stored = photos ? { ...fields, photoId: await photos.upload(photo) } : value
       const { document, previous, birthDate, nameLocked } = await db.runTransaction(async transaction => {
-        await ensureWritable(transaction, db, uid)
+        await ensureChangesAllowed(transaction, db, uid, now)
         const current = (await transaction.get(profile)).data()
         if (!current) return { document: null }
         const birthDate = current.birthDate ?? (await transaction.get(setup)).data()?.birthDate

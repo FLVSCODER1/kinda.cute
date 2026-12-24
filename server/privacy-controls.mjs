@@ -12,6 +12,18 @@ export async function ensureWritable(tx, db, uid) {
   if ((await tx.get(marker(db, uid))).data()) throw new Error('Account closed.')
 }
 
+export class ChangesPaused extends Error {
+  constructor() {
+    super('Changes are paused. Open Settings → Account security to manage the pause.')
+  }
+}
+
+export async function ensureChangesAllowed(tx, db, uid, now) {
+  await ensureWritable(tx, db, uid)
+  const hold = (await tx.get(db.collection('changePauses').doc(uid))).data()
+  if (hold && (!Number.isSafeInteger(hold.until) || hold.until > now)) throw new ChangesPaused()
+}
+
 export function recentlyAuthenticated(claims, now) {
   const seconds = claims.auth_time
   return Number.isSafeInteger(seconds) && seconds > 0 &&
@@ -80,7 +92,7 @@ export async function removePrimaryRecords(db, uid) {
   const ref = name => db.collection(name).doc(uid)
   const batch = db.batch()
   for (const name of ['profiles','previewPhotoDrafts','accountSetup','identityVerificationChallenges',
-    'identityVerificationRequests','enrollmentReviews','verifiedEligibility','discoverableProfiles','notificationSettings']) {
+    'identityVerificationRequests','enrollmentReviews','verifiedEligibility','discoverableProfiles','notificationSettings','changePauses']) {
     batch.delete(ref(name))
   }
   for (const index of ['0','1','2']) {
