@@ -18,7 +18,12 @@ export async function registerSession(auth, claims, token, now = Date.now()) {
   if (!Number.isSafeInteger(until) || until <= now) return false
   const id = createHash('sha256').update(token).digest('hex')
   const ref = db.collection('appSessions').doc(claims.uid)
-  const check = snapshot => active(snapshot.data()?.rows, now).find(row => row.id === id)
+  const check = snapshot => {
+    const ledger = snapshot.data()
+    if (ledger?.revokedThrough && (!Number.isSafeInteger(claims.auth_time) ||
+        claims.auth_time <= ledger.revokedThrough)) return { revoked: true }
+    return active(ledger?.rows, now).find(row => row.id === id)
+  }
   const previous = check(await ref.get())
   if (previous) return previous.revoked ? false : id
   return db.runTransaction(async tx => {
@@ -28,8 +33,9 @@ export async function registerSession(auth, claims, token, now = Date.now()) {
     if (existing) return existing.revoked ? false : id
     const rows = active(snapshot.data()?.rows, now)
     if (rows.length >= 128) return false
-    rows.push({ id, started: now, until })
-    tx.set(ref, { rows, expiresAt: new Date(Math.max(...rows.map(row => row.until))) })
+    rows.push({ id, started: now, until,
+      ...(Number.isSafeInteger(claims.auth_time) ? { authenticated: claims.auth_time } : {}) })
+    tx.set(ref, ledgerData(rows, snapshot.data()?.revokedThrough))
     return id
   })
 }
@@ -43,5 +49,24 @@ export async function revokeSession(db, uid, id, now) {
     row.revoked = true
     tx.update(ref, { rows })
     return true
+  })
+}
+
+// Firebase records authentication in whole seconds. Keep the cutoff across
+// fresh registrations so a request verified before sign-out cannot rejoin.
+function ledgerData(rows, revokedThrough) {
+  const deadline = revokedThrough ? (revokedThrough + 3601) * 1000 : 0
+  return { rows, ...(revokedThrough ? { revokedThrough } : {}),
+    expiresAt: new Date(Math.max(deadline, ...rows.map(row => row.until))) }
+}
+
+export async function revokeAllSessions(db, uid, now) {
+  const ref = db.collection('appSessions').doc(uid)
+  return db.runTransaction(async tx => {
+    await ensureWritable(tx, db, uid)
+    const ledger = (await tx.get(ref)).data()
+    const through = Math.max(ledger?.revokedThrough || 0, Math.floor(now / 1000))
+    const rows = active(ledger?.rows, now).filter(row => row.authenticated > through)
+    tx.set(ref, ledgerData(rows, through))
   })
 }

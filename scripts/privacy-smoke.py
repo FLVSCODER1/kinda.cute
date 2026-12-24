@@ -76,11 +76,24 @@ with sync_playwright() as p:
         page.context.set_offline(False)
         page.locator('#offline-banner').wait_for(state='hidden')
         page.fill('#account-email','sample@student.allenisd.org')
-        page.click('#recover-password')
-        page.get_by_text('If your school email is registered', exact=False).wait_for()
         page.fill('#account-password','mock-test-only')
+        page.click('#toggle-password')
+        assert page.get_attribute('#account-password','type') == 'text'
+        held = []
+        page.route('**/api/session', lambda route: held.append(route), times=1)
+        with page.expect_request('**/api/session'):
+            page.click('#recover-password')
+        assert page.is_disabled('#auth-submit') and page.is_disabled('#account-mode')
+        assert page.is_disabled('#account-email') and page.is_disabled('#recover-password')
+        assert held[0].request.post_data_json == {'action':'recover', 'email':'sample@student.allenisd.org'}
+        held[0].fulfill(status=202, json={'status':'received'})
+        page.get_by_text('If your school email is registered', exact=False).wait_for()
+        assert page.input_value('#account-password') == ''
+        page.fill('#account-password','mock-test-only')
+        assert page.get_attribute('#account-password','type') == 'password'
         page.click('#auth-submit')
         page.click('[data-view=settings]')
+        assert page.input_value('#account-password') == ''
         if os.environ.get('SETTINGS_SCREENSHOTS'):
             page.locator('#daily-seven-panel').screenshot(path=f'/workspace/settings-{width}.png')
         page.click('#display-settings summary')
@@ -192,6 +205,7 @@ with sync_playwright() as p:
         page.get_by_text('Staff ID · sample-reviewer').wait_for()
         page.fill('[aria-label="Search recent events"]','missing')
         page.get_by_text('0 of 1 recent events').wait_for()
+        assert page.get_by_text('Export visible audit events', exact=True).is_disabled()
         page.fill('[aria-label="Search recent events"]','reviewer')
         page.get_by_text('1 of 1 recent events').wait_for()
         with page.expect_download() as audit_file:

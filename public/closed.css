@@ -667,3 +667,19 @@ html.reduce-motion *, html.reduce-motion *::before, html.reduce-motion *::after 
 @media (max-width: 480px) {
   #privacy-panel :is(button,summary) { min-height: 44px; white-space: normal }
 }
+
+.password-field { position: relative }
+.password-field #account-password { padding-inline-end: 5rem }
+#toggle-password {
+  position: absolute;
+  inset: 4px 4px 4px auto;
+  min-width: 4rem;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+#toggle-password:focus-visible { outline: 2px solid currentColor }

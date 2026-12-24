@@ -469,3 +469,35 @@ test('denied staff restrictions leave an audit event without exposing a subject'
   assert.equal(audit.at(-1).id, null)
   assert.equal((await call('student')).data.restrictedUntil, null)
 })
+
+test('global sign-out clears old entries and stops late registration even after a fresh login', async () => {
+  const { call, db, rows } = fixture()
+  const auth = {}
+  bindSessionStore(auth, db)
+  const tick = Math.floor(Date.now()/1000)
+  const claims = { uid: 'student', auth_time: tick, exp: tick + 3600 }
+  await registerSession(auth, claims, 'first')
+  await registerSession(auth, claims, 'second')
+  await registerSession(auth, { ...claims, uid: 'other' }, 'other')
+  assert.equal((await call('student')).data.sessions.length, 2)
+  assert.equal((await call('student', { action: 'signout-all' })).data.status, 'revoked')
+  assert.deepEqual((await call('student')).data.sessions, [])
+  const cutoff = rows.get('appSessions/student').revokedThrough
+  assert.equal(await registerSession(auth, claims, 'first'), false)
+  const fresh = await registerSession(auth, { ...claims, auth_time: cutoff + 1 }, 'new', (cutoff + 1)*1000)
+  assert.ok(fresh)
+  assert.equal(await registerSession(auth, { ...claims, auth_time: cutoff }, 'late'), false)
+  assert.equal((await call('student')).data.sessions[0].id, fresh)
+  assert.equal((await call('other')).data.sessions.length, 1)
+})
+
+test('audit downloads require current safety access and record only an authorization event', async () => {
+  const { call, audit } = fixture()
+  const request = { action: 'authorize-export' }
+  for (const uid of ['student', 'revoked', 'basic']) assert.notEqual((await call(uid, request)).code, 200)
+  assert.equal((await call('staff', { ...request, subject: 'student' })).code, 400)
+  assert.deepEqual((await call('staff', request)).data, { status: 'authorized' })
+  assert.equal(audit.length, 1)
+  assert.equal(audit[0].action, 'history-export-authorized')
+  assert.equal(audit[0].id, null)
+})

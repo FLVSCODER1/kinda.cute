@@ -13,6 +13,7 @@ export async function call(queue, input) {
   if (queue === 'privacy') {
     if (input.action === 'maintenance') return { state: 'complete', mode: 'dry-run',
       started: Date.now() - 5000, finished: Date.now(), records: 3, fullBatch: false }
+    if (input.action === 'authorize-export') return { status: 'authorized' }
     if (input.action === 'history') return { entries: [
       { actor: 'sample-reviewer', action: 'privacy-list', at: Date.now() },
     ] }

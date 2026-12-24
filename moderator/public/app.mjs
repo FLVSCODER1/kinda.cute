@@ -125,20 +125,35 @@ function showHistory(entries) {
       list.children[index].hidden = !match
       if (match) count++
     })
+    download.disabled = !count
     counts.textContent = count + ' of ' + entries.length + ' recent events'
   }
   search.oninput = actions.onchange = period.onchange = filter
-  filter()
-  card.append(button('Export visible audit events', () => {
+  const download = button('Export visible audit events', async () => {
     const selected = entries.filter((_, i) => !list.children[i].hidden)
       .map(({ actor, action, at }) => ({ actor, action, at }))
     if (!selected.length || !confirm('Download staff IDs and actions to this device? Keep the file private.')) return
+    const id = generation
+    const controls = [download, search, actions, period]
+    for (const control of controls) control.disabled = true
+    try {
+      const result = await call('privacy', { action: 'authorize-export' }, token)
+      if (id !== generation || document.hidden) return
+      if (result.status !== 'authorized') throw new Error()
+    } catch (error) {
+      failure(id, error)
+      return
+    } finally {
+      if (id === generation) for (const control of controls) control.disabled = false
+    }
     const link = document.createElement('a')
     link.href = URL.createObjectURL(new Blob([JSON.stringify(selected, null, 2)], { type: 'application/json' }))
     link.download = 'review-events.json'
     link.click()
     setTimeout(() => URL.revokeObjectURL(link.href), 1000)
-  }), list)
+  })
+  filter()
+  card.append(download, list)
   work.append(card)
   heading.focus()
   timeout = setTimeout(() => reset('History closed for privacy. Refresh to reopen.'), 300000)
