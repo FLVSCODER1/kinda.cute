@@ -5,6 +5,7 @@ const login = $('#login'), work = $('#work'), status = $('#status')
 const tabs = [...document.querySelectorAll('[data-type]')]
 let nextPage = null
 let token, photo, timeout, idle, generation = 0, type = 'photo', pending = []
+let reportStatus = 'open'
 function node(tag, text = '') {
   const el = document.createElement(tag)
   el.textContent = text
@@ -192,6 +193,125 @@ function showMaintenance(data) {
   title.focus()
   timeout = setTimeout(closePrivateView, 300000)
 }
+
+function showReports(reports, message = '') {
+  reset(message)
+  const card = node('article')
+  const heading = node('h1', 'User reports')
+  heading.tabIndex = -1
+
+  const filters = node('div')
+  filters.className = 'filters'
+  const statusFilter = selectFilter('Report status', [
+    ['open', 'Open'],
+    ['action_taken', 'Action taken'],
+    ['dismissed', 'Dismissed'],
+  ])
+  statusFilter.value = reportStatus
+  statusFilter.onchange = () => {
+    reportStatus = statusFilter.value
+    refresh()
+  }
+  filters.append(statusFilter)
+  card.append(heading, filters)
+
+  if (!reports.length) {
+    card.append(node('p', `No ${reportStatus.replace('_', ' ')} reports.`))
+    work.append(card)
+    heading.focus()
+    timeout = setTimeout(closePrivateView, 300000)
+    return
+  }
+
+  const list = node('div')
+  list.className = 'case-list'
+  for (const report of reports) {
+    const row = button('', () => showReportDetail(report))
+    const label = (report.reason || 'report').replaceAll('_', ' ')
+    row.append(
+      node('b', label),
+      node('small', `${report.status || reportStatus} · ${report.createdAt ? new Date(report.createdAt).toLocaleString() : ''}`),
+    )
+    list.append(row)
+  }
+  card.append(list)
+  work.append(card)
+  heading.focus()
+  timeout = setTimeout(closePrivateView, 300000)
+}
+
+function showReportDetail(report) {
+  reset()
+  const card = node('article')
+  const reportId = report.id || report.reportId
+  const heading = node('h1', `Report · ${(report.reason || 'unknown').replaceAll('_', ' ')}`)
+  heading.tabIndex = -1
+  card.append(
+    heading,
+    node('p', `Status: ${report.status || reportStatus}`),
+  )
+  if (report.reporterUid) card.append(node('p', `Reporter ID: ${report.reporterUid}`))
+  if (report.targetUid) card.append(node('p', `Reported user ID: ${report.targetUid}`))
+  if (report.matchId) card.append(node('p', `Match ID: ${report.matchId}`))
+  if (report.details) card.append(node('p', `Details: ${report.details}`))
+  if (report.notes) card.append(node('p', `Reviewer notes: ${report.notes}`))
+
+  const actions = node('footer')
+  actions.append(button('Back to reports', () => refresh()))
+
+  if ((report.status || reportStatus) === 'open' && !preview) {
+    const notesLabel = node('label', 'Reviewer notes (optional, max 500 chars)')
+    const notes = node('textarea')
+    notes.maxLength = 500
+    notes.rows = 3
+    notesLabel.append(notes)
+    card.append(notesLabel)
+
+    async function resolve(resolution) {
+      const cleanNotes = notes.value.trim()
+      if (/[<>]/.test(cleanNotes)) {
+        status.textContent = 'Remove angle brackets from notes.'
+        return
+      }
+      if (!confirm(resolution === 'action_taken'
+        ? 'Mark this report as action taken?'
+        : 'Dismiss this report?')) return
+      const id = reset('Saving resolution…')
+      try {
+        const response = await fetch('/api/moderation', {
+          method: 'POST',
+          cache: 'no-store',
+          headers: {
+            Authorization: `Bearer ${token}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ reportId, resolution, notes: cleanNotes }),
+        })
+        const data = await response.json().catch(() => ({}))
+        if (id !== generation) return
+        if (!response.ok) {
+          const error = new Error(data.error || 'Could not resolve report.')
+          error.status = response.status
+          throw error
+        }
+        refresh('Report resolved.')
+      } catch (error) {
+        failure(id, error)
+      }
+    }
+
+    actions.append(
+      button('Dismiss', () => resolve('dismissed')),
+      button('Action taken', () => resolve('action_taken')),
+    )
+  }
+
+  card.append(actions)
+  work.append(card)
+  heading.focus()
+  timeout = setTimeout(closePrivateView, 300000)
+}
+
 async function refresh(message = '', after = null) {
   const id = reset(type === 'history' ? 'Loading audit history…' :
     type === 'maintenance' ? 'Checking retention…' : 'Loading queue…')
@@ -202,6 +322,25 @@ async function refresh(message = '', after = null) {
     if (type === 'maintenance') {
       const data = await call('privacy', { action: 'maintenance' }, token)
       if (id === generation) showMaintenance(data)
+      return
+    }
+    if (type === 'reports') {
+      if (preview) {
+        if (id === generation) showReports([], message || 'Preview mode · No live reports.')
+        return
+      }
+      const response = await fetch(`/api/moderation?status=${encodeURIComponent(reportStatus)}`, {
+        headers: { Authorization: `Bearer ${token}` },
+        cache: 'no-store',
+      })
+      const data = await response.json().catch(() => ({}))
+      if (id !== generation) return
+      if (!response.ok) {
+        const error = new Error(data.error || 'Could not load reports.')
+        error.status = response.status
+        throw error
+      }
+      showReports(Array.isArray(data.reports) ? data.reports : [], message)
       return
     }
     const data = type === 'history'

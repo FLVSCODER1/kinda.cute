@@ -113,11 +113,52 @@
       <section id="daily-seven-panel" class="welcome" aria-labelledby="daily-seven-title" hidden>
         <nav class="home-nav" aria-label="Account">
           <button type="button" data-view="pack" aria-pressed="true">Discover</button>
+          <button type="button" data-view="matches" aria-pressed="false">Matches</button>
           <button type="button" data-view="me" aria-pressed="false">Me</button>
           <button type="button" data-view="settings" aria-pressed="false">Settings</button>
         </nav>
         <h1 id="daily-seven-title">Daily Seven</h1>
         <div id="pack-view">
+        <div id="matches-view" hidden>
+          <p id="matches-status" class="field-status" role="status" aria-live="polite"></p>
+          <div id="matches-list" class="review-requests"></div>
+          <section id="chat-panel" hidden>
+            <div class="daily-seven-actions">
+              <button type="button" id="chat-back" class="mode-switch">← Back to matches</button>
+              <strong id="chat-title"></strong>
+            </div>
+            <div class="daily-seven-actions">
+              <button type="button" id="chat-mute" class="mode-switch">Mute</button>
+              <button type="button" id="chat-archive" class="mode-switch">Archive</button>
+              <button type="button" id="chat-unmatch" class="mode-switch">Unmatch</button>
+              <button type="button" id="chat-block" class="mode-switch">Block</button>
+              <button type="button" id="chat-report" class="mode-switch">Report</button>
+            </div>
+            <form id="report-form" class="account-form" hidden>
+              <label for="report-reason">Reason</label>
+              <select id="report-reason" required>
+                <option value="harassment">Harassment</option>
+                <option value="spam">Spam</option>
+                <option value="inappropriate_content">Inappropriate content</option>
+                <option value="impersonation">Impersonation</option>
+                <option value="safety_concern">Safety concern</option>
+                <option value="other">Other</option>
+              </select>
+              <label for="report-details">Details (optional)</label>
+              <textarea id="report-details" maxlength="500" rows="2" placeholder="Briefly describe what happened…"></textarea>
+              <div class="daily-seven-actions">
+                <button type="button" id="report-cancel" class="mode-switch">Cancel</button>
+                <button type="submit" id="report-submit" class="closed">Submit report</button>
+              </div>
+            </form>
+            <div id="chat-messages" class="review-requests" aria-live="polite"></div>
+            <form id="chat-form" class="account-form">
+              <label for="chat-input">Message</label>
+              <textarea id="chat-input" maxlength="1000" rows="2" placeholder="Write a message…" required></textarea>
+              <button id="chat-send" class="closed" type="submit">Send</button>
+            </form>
+          </section>
+        </div>
           <p id="daily-seven-status" class="field-status" role="status"></p>
           <div id="discovery"></div>
         </div>

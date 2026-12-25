@@ -414,6 +414,13 @@ function clearSession(message = '') {
   disposeEditor = null
   editorHost.shadowRoot?.replaceChildren()
   discovery.shadowRoot?.replaceChildren()
+  activeMatch = null
+  matchesList.replaceChildren()
+  chatMessages.replaceChildren()
+  chatPanel.hidden = true
+  matchesStatus.textContent = ''
+  reportForm.reset()
+  reportForm.hidden = true
   verificationStatus.textContent = ''
   reviewVersion++
   enrollmentVersion++
@@ -864,6 +871,7 @@ function selectView(view) {
     for (const section of privacyPanel.querySelectorAll('details')) section.open = false
   }
   if (view === 'settings') void privacyRequest()
+  if (view === 'matches') void loadMatches()
   dailySevenPanel.dataset.view = view
   document.querySelector('#daily-seven-title').hidden = view !== 'settings'
   for (const button of views) {
@@ -889,7 +897,336 @@ document.querySelector('#cancel-edit').addEventListener('click', () => {
   photoController?.abort()
   void showDailySeven(currentProfile, 'me')
 })
+async function recordInteraction(targetUid, action) {
+  const session = idToken
+  if (!session) throw new Error('Sign in to continue.')
+  if (!navigator.onLine) throw new Error('Reconnect and try again.')
+  const response = await fetch('/api/interactions', {
+    method: 'POST',
+    cache: 'no-store',
+    redirect: 'error',
+    headers: {
+      Authorization: 'Bearer ' + session,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ targetUid, action }),
+  })
+  const data = await response.json().catch(() => ({}))
+  if (session !== idToken) return null
+  if (response.status === 401) {
+    clearSession('Your sign-in expired. Please sign in again.')
+    throw new Error('Your sign-in expired.')
+  }
+  if (!response.ok) {
+    throw new Error(data.error || 'Could not save your choice.')
+  }
+  if (data.matched) toast('It’s a match!')
+  return data
+}
+const matchesStatus = document.querySelector('#matches-status')
+const matchesList = document.querySelector('#matches-list')
+const chatPanel = document.querySelector('#chat-panel')
+const chatTitle = document.querySelector('#chat-title')
+const chatMessages = document.querySelector('#chat-messages')
+const chatForm = document.querySelector('#chat-form')
+const chatInput = document.querySelector('#chat-input')
+const chatSend = document.querySelector('#chat-send')
+const chatMute = document.querySelector('#chat-mute')
+const chatArchive = document.querySelector('#chat-archive')
+const chatUnmatch = document.querySelector('#chat-unmatch')
+let activeMatch = null
+let matchesVersion = 0
 
+function renderMessages(messages = []) {
+  chatMessages.replaceChildren()
+  if (!messages.length) {
+    const empty = document.createElement('p')
+    empty.className = 'field-status'
+    empty.textContent = 'No messages yet. Say hello!'
+    chatMessages.append(empty)
+    return
+  }
+  for (const msg of messages) {
+    const item = document.createElement('p')
+    item.textContent = msg.text || ''
+    item.className = 'review-request'
+    chatMessages.append(item)
+  }
+}
+
+async function openConversation(match) {
+  const session = idToken
+  const version = ++matchesVersion
+  activeMatch = match
+  matchesList.hidden = true
+  chatPanel.hidden = false
+  reportForm.reset()
+  reportForm.hidden = true
+  chatTitle.textContent = match.displayName || match.partnerName || 'Match'
+  chatMute.textContent = match.muted ? 'Unmute' : 'Mute'
+  chatArchive.textContent = match.archived ? 'Unarchive' : 'Archive'
+  chatMessages.replaceChildren()
+  matchesStatus.textContent = 'Loading messages…'
+  try {
+    const response = await fetch(`/api/messages?matchId=${encodeURIComponent(match.matchId)}`, {
+      headers: { Authorization: `Bearer ${session}` },
+      cache: 'no-store',
+    })
+    const data = await response.json().catch(() => ({}))
+    if (session !== idToken || version !== matchesVersion) return
+    if (response.status === 401) return clearSession('Your sign-in expired. Please sign in again.')
+    if (!response.ok) {
+      matchesStatus.textContent = data.error || 'Could not load messages.'
+      return
+    }
+    matchesStatus.textContent = ''
+    renderMessages(Array.isArray(data.messages) ? data.messages : [])
+  } catch {
+    if (session === idToken && version === matchesVersion) {
+      matchesStatus.textContent = 'Could not reach messaging right now.'
+    }
+  }
+}
+
+async function loadMatches() {
+  const session = idToken
+  if (!session) return
+  const version = ++matchesVersion
+  activeMatch = null
+  chatPanel.hidden = true
+  matchesList.hidden = false
+  matchesList.replaceChildren()
+  matchesStatus.textContent = 'Loading matches…'
+  try {
+    const response = await fetch('/api/interactions', {
+      headers: { Authorization: `Bearer ${session}` },
+      cache: 'no-store',
+    })
+    const data = await response.json().catch(() => ({}))
+    if (session !== idToken || version !== matchesVersion) return
+    if (response.status === 401) return clearSession('Your sign-in expired. Please sign in again.')
+    if (!response.ok) {
+      matchesStatus.textContent = data.error || 'Could not load matches.'
+      return
+    }
+    const matches = Array.isArray(data.matches) ? data.matches : []
+    if (!matches.length) {
+      matchesStatus.textContent = 'No matches yet. Open Discover to browse your Daily Seven.'
+      return
+    }
+    matchesStatus.textContent = ''
+    for (const match of matches) {
+      const card = document.createElement('div')
+      card.className = 'review-request'
+      const title = document.createElement('h2')
+      title.textContent = match.displayName || match.partnerName || 'Match'
+      const openBtn = document.createElement('button')
+      openBtn.type = 'button'
+      openBtn.textContent = match.archived ? 'Open archived chat' : 'Open chat'
+      openBtn.addEventListener('click', () => void openConversation(match))
+      card.append(title, openBtn)
+      matchesList.append(card)
+    }
+  } catch {
+    if (session === idToken && version === matchesVersion) {
+      matchesStatus.textContent = 'Could not reach matches right now.'
+    }
+  }
+}
+
+async function updateConversation(action) {
+  const session = idToken
+  const match = activeMatch
+  if (!session || !match) return
+  if (action === 'unmatch' && !confirm('Unmatch this person? This ends the conversation.')) return
+  matchesStatus.textContent = 'Updating…'
+  try {
+    const response = await fetch('/api/conversations', {
+      method: 'POST',
+      cache: 'no-store',
+      headers: {
+        Authorization: `Bearer ${session}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ matchId: match.matchId, action }),
+    })
+    const data = await response.json().catch(() => ({}))
+    if (session !== idToken) return
+    if (response.status === 401) return clearSession('Your sign-in expired. Please sign in again.')
+    if (!response.ok) {
+      matchesStatus.textContent = data.error || 'Could not update conversation.'
+      return
+    }
+    if (action === 'unmatch') {
+      toast('Unmatched.')
+      void loadMatches()
+      return
+    }
+    if (action === 'mute' || action === 'unmute') {
+      match.muted = action === 'mute'
+      chatMute.textContent = match.muted ? 'Unmute' : 'Mute'
+    }
+    if (action === 'archive' || action === 'unarchive') {
+      match.archived = action === 'archive'
+      chatArchive.textContent = match.archived ? 'Unarchive' : 'Archive'
+    }
+    matchesStatus.textContent = 'Updated.'
+  } catch {
+    if (session === idToken) matchesStatus.textContent = 'Could not update conversation right now.'
+  }
+}
+
+document.querySelector('#chat-back').addEventListener('click', () => void loadMatches())
+chatMute.addEventListener('click', () => void updateConversation(activeMatch?.muted ? 'unmute' : 'mute'))
+chatArchive.addEventListener('click', () => void updateConversation(activeMatch?.archived ? 'unarchive' : 'archive'))
+chatUnmatch.addEventListener('click', () => void updateConversation('unmatch'))
+
+chatForm.addEventListener('submit', async event => {
+  event.preventDefault()
+  const session = idToken
+  const match = activeMatch
+  const text = chatInput.value.trim()
+  if (!session || !match || !text) return
+  if (/[<>]/.test(text)) {
+    matchesStatus.textContent = 'Remove angle brackets from your message.'
+    return
+  }
+  chatSend.disabled = true
+  matchesStatus.textContent = 'Sending…'
+  try {
+    const response = await fetch('/api/messages', {
+      method: 'POST',
+      cache: 'no-store',
+      headers: {
+        Authorization: `Bearer ${session}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ matchId: match.matchId, text }),
+    })
+    const data = await response.json().catch(() => ({}))
+    if (session !== idToken) return
+    if (response.status === 401) return clearSession('Your sign-in expired. Please sign in again.')
+    if (!response.ok) {
+      matchesStatus.textContent = data.error || 'Could not send message.'
+      return
+    }
+    chatInput.value = ''
+    matchesStatus.textContent = ''
+    await openConversation(match)
+  } catch {
+    if (session === idToken) matchesStatus.textContent = 'Could not send message right now.'
+  } finally {
+    chatSend.disabled = false
+  }
+})
+const chatBlock = document.querySelector('#chat-block')
+const chatReport = document.querySelector('#chat-report')
+const reportForm = document.querySelector('#report-form')
+const reportReason = document.querySelector('#report-reason')
+const reportDetails = document.querySelector('#report-details')
+const reportCancel = document.querySelector('#report-cancel')
+const reportSubmit = document.querySelector('#report-submit')
+
+function getMatchTargetUid(match) {
+  return match?.partnerUid || match?.targetUid || match?.uid || ''
+}
+
+chatBlock.addEventListener('click', async () => {
+  const session = idToken
+  const match = activeMatch
+  const targetUid = getMatchTargetUid(match)
+  if (!session || !match || !targetUid) {
+    matchesStatus.textContent = 'Could not identify this user.'
+    return
+  }
+  if (!confirm('Block this person? They will be removed from your matches and discovery.')) return
+  chatBlock.disabled = true
+  matchesStatus.textContent = 'Blocking…'
+  try {
+    const response = await fetch('/api/safety', {
+      method: 'POST',
+      cache: 'no-store',
+      headers: {
+        Authorization: `Bearer ${session}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ action: 'block', targetUid }),
+    })
+    const data = await response.json().catch(() => ({}))
+    if (session !== idToken) return
+    if (response.status === 401) return clearSession('Your sign-in expired. Please sign in again.')
+    if (!response.ok) {
+      matchesStatus.textContent = data.error || 'Could not block user.'
+      return
+    }
+    toast('User blocked.')
+    void loadMatches()
+  } catch {
+    if (session === idToken) matchesStatus.textContent = 'Could not block user right now.'
+  } finally {
+    chatBlock.disabled = false
+  }
+})
+
+chatReport.addEventListener('click', () => {
+  if (!activeMatch) return
+  reportForm.hidden = !reportForm.hidden
+})
+
+reportCancel.addEventListener('click', () => {
+  reportForm.reset()
+  reportForm.hidden = true
+})
+
+reportForm.addEventListener('submit', async event => {
+  event.preventDefault()
+  const session = idToken
+  const match = activeMatch
+  const targetUid = getMatchTargetUid(match)
+  const details = reportDetails.value.trim()
+  if (!session || !match || !targetUid) {
+    matchesStatus.textContent = 'Could not identify this user.'
+    return
+  }
+  if (/[<>]/.test(details)) {
+    matchesStatus.textContent = 'Remove angle brackets from report details.'
+    return
+  }
+  reportSubmit.disabled = true
+  matchesStatus.textContent = 'Submitting report…'
+  try {
+    const response = await fetch('/api/safety', {
+      method: 'POST',
+      cache: 'no-store',
+      headers: {
+        Authorization: `Bearer ${session}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        action: 'report',
+        targetUid,
+        reason: reportReason.value,
+        details,
+        matchId: match.matchId,
+      }),
+    })
+    const data = await response.json().catch(() => ({}))
+    if (session !== idToken) return
+    if (response.status === 401) return clearSession('Your sign-in expired. Please sign in again.')
+    if (!response.ok) {
+      matchesStatus.textContent = data.error || 'Could not submit report.'
+      return
+    }
+    reportForm.reset()
+    reportForm.hidden = true
+    toast('Report submitted.')
+    matchesStatus.textContent = 'Report submitted for review.'
+  } catch {
+    if (session === idToken) matchesStatus.textContent = 'Could not submit report right now.'
+  } finally {
+    reportSubmit.disabled = false
+  }
+})
 async function showDailySeven(profile = currentProfile, view = 'pack') {
   const session = idToken
   currentProfile = profile
@@ -902,6 +1239,11 @@ async function showDailySeven(profile = currentProfile, view = 'pack') {
   disposeEditor = editCard(editorHost, profile, saveCard, () => selectView('pack'))
   dailySevenStatus.textContent = 'Checking pilot availability…'
   discovery.shadowRoot?.replaceChildren()
+  activeMatch = null
+  matchesList.replaceChildren()
+  chatMessages.replaceChildren()
+  chatPanel.hidden = true
+  matchesStatus.textContent = ''
   selectView(view)
 
   try {
@@ -924,7 +1266,11 @@ async function showDailySeven(profile = currentProfile, view = 'pack') {
       dailySevenStatus.textContent = body.error || 'Daily Seven is temporarily unavailable.'
       return
     }
-    discoverCards(discovery, body.availability !== 'pilot_closed' && Array.isArray(body.profiles) ? body.profiles : [])
+  const cards =
+      body.availability !== 'pilot_closed' && Array.isArray(body.profiles)
+        ? body.profiles
+        : []
+    discoverCards(discovery, cards, false, recordInteraction)
     dailySevenStatus.textContent = body.availability === 'pilot_closed'
       ? 'Discovery isn’t open yet. Photo approval won’t unlock it. Check Settings → Verification.'
       : ''

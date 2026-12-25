@@ -1,0 +1,1 @@
+export { default, createModerationHandler } from '../../api/moderation.mjs'
