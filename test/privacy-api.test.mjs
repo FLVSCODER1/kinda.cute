@@ -40,8 +40,9 @@ function fixture({ age = 0, failDelete = false } = {}) {
     update: (r, fields) => rows.set(r.path, { ...rows.get(r.path), ...fields }),
   }) }
   async function call(uid, body, headers = {}, allowed = true) {
-    const verificationReviewer = ['staff','secondStaff','basic','revoked'].includes(uid)
-    const email = uid + (verificationReviewer ? '@example.invalid' : '@student.allenisd.org')
+    const verificationReviewer = ['staff', 'secondStaff', 'revoked'].includes(uid)
+    const isStaffEmail = ['staff', 'secondStaff', 'basic', 'revoked'].includes(uid)
+    const email = uid + (isStaffEmail ? '@example.invalid' : '@student.allenisd.org')
     const auth = {
       updateUser: async (owner, fields) => actions.push(['disable', owner, fields.disabled]),
       revokeRefreshTokens: async owner => actions.push(['revoke', owner]),
@@ -50,10 +51,9 @@ function fixture({ age = 0, failDelete = false } = {}) {
         actions.push(['delete', owner])
       },
       verifyIdToken: async () => ({ uid, email, email_verified: true, verificationReviewer,
-        auth_time: Math.floor(Date.now() / 1000) - age,
-        safetyReviewer: uid !== 'basic' }),
+        auth_time: Math.floor(Date.now() / 1000) - age }),
       getUser: async () => ({ email, emailVerified: true,
-        customClaims: { verificationReviewer, safetyReviewer: ['staff','secondStaff'].includes(uid) } }),
+        customClaims: { verificationReviewer: ['staff', 'secondStaff'].includes(uid) } }),
     }
     const handler = privacyHandler(() => ({ db, auth, store: { consumeRateLimit: () => allowed,
       getProfile: async owner => rows.get('profiles/' + owner) } }))

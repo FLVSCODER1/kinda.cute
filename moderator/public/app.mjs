@@ -73,8 +73,12 @@ function failure(id, error) {
   if (generation !== id) return
   if (error.status === 409) return reset('The case changed, is assigned elsewhere or needs an independent reviewer. Refresh the queue.')
   if (error.status === 401) return signOut('Session expired. Sign in again.')
-  reset(error.status === 403 ? 'Access denied or case expired. Refresh the queue.' :
-    'Could not complete the request. Refresh to check the latest status.')
+  if (error.status === 403) {
+  if (type === 'school') return reset('School review requires separate campus authorization. Check your assigned access.')
+  return reset('Reviewer access could not be verified. Sign out and sign back in with a verified staff account.')
+}
+reset(error.status === 429 ? 'Too many requests. Wait a minute before refreshing.' :
+  'Could not complete the request. Refresh to check the latest status.')
 }
 function selectFilter(name, options) {
   const control = node('select')

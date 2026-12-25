@@ -34,15 +34,22 @@ function makeService({
     auth: {
       async verifyIdToken(token) {
         calls.push(['verify', token])
-        if (token !== 'valid-token') throw new Error('Invalid token')
-        return { uid: 'mod-1', reviewer: reviewerClaim }
+        if (token !== 'valid-moderator-token-123') throw new Error('Invalid token')
+        return {
+          uid: 'mod-1',
+          email: 'mod@allenisd.org',
+          email_verified: true,
+          verificationReviewer: reviewerClaim,
+        }
       },
       async getUser(uid) {
         calls.push(['getUser', uid])
         return {
           uid,
+          email: 'mod@allenisd.org',
+          emailVerified: true,
           disabled,
-          customClaims: { reviewer: userReviewerClaim },
+          customClaims: { verificationReviewer: userReviewerClaim },
         }
       },
     },
@@ -71,7 +78,7 @@ function makeReq(overrides = {}) {
     method: 'GET',
     url: '/api/moderation?status=open',
     headers: {
-      authorization: 'Bearer valid-token',
+      authorization: 'Bearer valid-moderator-token-123',
       origin: 'https://app.example',
       host: 'app.example',
     },
