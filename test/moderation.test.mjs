@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createModerationHandler } from '../api/moderation.mjs'
+import { createModerationHandler } from '../api/_handlers/moderation.mjs'
 
 function mockResponse() {
   return {

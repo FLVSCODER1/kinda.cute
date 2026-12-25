@@ -1,6 +1,6 @@
-import { emergencyPaused } from '../server/emergency.mjs'
-import { getFirebaseAccountService } from '../server/firebase-admin.mjs'
-import { registerSession } from '../server/session-ledger.mjs'
+import { emergencyPaused } from '../../server/emergency.mjs'
+import { getFirebaseAccountService } from '../../server/firebase-admin.mjs'
+import { registerSession } from '../../server/session-ledger.mjs'
 
 const RESOLUTIONS = new Set(['dismissed', 'action_taken'])
 const REPORT_STATUSES = new Set(['open', 'dismissed', 'action_taken'])

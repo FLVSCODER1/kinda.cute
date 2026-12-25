@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createDailySevenHandler } from '../api/daily-seven.mjs'
+import { createDailySevenHandler } from '../api/_handlers/daily-seven.mjs'
 import { rankDailySeven } from '../server/discovery.mjs'
 
 const now = Date.UTC(2026, 11, 22)

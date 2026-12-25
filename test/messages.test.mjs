@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createMessagesHandler } from '../api/messages.mjs'
+import { createMessagesHandler } from '../api/_handlers/messages.mjs'
 
 function mockResponse() {
   return {

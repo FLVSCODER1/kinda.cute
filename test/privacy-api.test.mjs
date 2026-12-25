@@ -167,7 +167,7 @@ test('emergency pause blocks account and evidence handlers before service access
   })
   process.env.KINDA_EMERGENCY_PAUSE = '1'
   for (const route of ['account','session','profile','privacy','verification','verification-challenge',
-    'verification-review','daily-seven','enrollment']) {
+    'verification-review','_handlers/daily-seven','enrollment']) {
     const { default: handler } = await import('../api/' + route + '.mjs')
     const res = { setHeader(k,v) { this[k] = v }, status(code) { this.code = code; return this },
       json(body) { this.data = body } }
@@ -441,7 +441,7 @@ test('recovery rejects identity and case drift, retries a disabled confirmed acc
 
 import { createAccountService } from '../server/account-service.mjs'
 import { currentFirebaseIdentity } from '../server/firebase-identity.mjs'
-import { createDailySevenHandler } from '../api/daily-seven.mjs'
+import { createDailySevenHandler } from '../api/_handlers/daily-seven.mjs'
 
 test('revoked app tokens cannot read profiles, identity or availability through separate verifiers', async () => {
   const { db, call } = fixture()

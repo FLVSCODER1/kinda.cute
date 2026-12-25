@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createSafetyHandler } from '../api/safety.mjs'
+import { createSafetyHandler } from '../api/_handlers/safety.mjs'
 
 function mockResponse() {
   return {

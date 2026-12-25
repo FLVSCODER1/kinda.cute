@@ -1,9 +1,7 @@
-import { ChangesPaused } from '../server/privacy-controls.mjs'
-import { emergencyPaused } from '../server/emergency.mjs'
-import { getFirebaseAccountService } from '../server/firebase-admin.mjs'
-import { registerSession } from '../server/session-ledger.mjs'
-
-const ALLOWED_ACTIONS = new Set(['like', 'pass'])
+import { ChangesPaused } from '../../server/privacy-controls.mjs'
+import { emergencyPaused } from '../../server/emergency.mjs'
+import { getFirebaseAccountService } from '../../server/firebase-admin.mjs'
+import { registerSession } from '../../server/session-ledger.mjs'
 
 const headers = {
   'Cache-Control': 'no-store',
@@ -27,7 +25,7 @@ function validRequestOrigin(req) {
   }
 }
 
-export function createInteractionsHandler({
+export function createMessagesHandler({
   getService = getFirebaseAccountService,
   now = () => Date.now(),
 } = {}) {
@@ -48,10 +46,10 @@ export function createInteractionsHandler({
     if (req.method === 'POST') {
       const contentType = req.headers['content-type']?.split(';')[0].trim()
       if (contentType !== 'application/json') {
-        return reply(res, 415, { error: 'Send interaction data as JSON.' })
+        return reply(res, 415, { error: 'Send message data as JSON.' })
       }
       if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) {
-        return reply(res, 400, { error: 'Interaction data is required.' })
+        return reply(res, 400, { error: 'Message data is required.' })
       }
     }
 
@@ -72,7 +70,7 @@ export function createInteractionsHandler({
       }
 
       const allowed = await store.consumeRateLimit(
-        `interactions-${claims.uid}`,
+        `messages-${claims.uid}`,
         timestamp,
         60,
         60_000,
@@ -80,39 +78,45 @@ export function createInteractionsHandler({
       if (!allowed) return reply(res, 429, { error: 'Too many requests. Try again shortly.' })
 
       if (req.method === 'GET') {
-        const matches = await store.listMatches(claims.uid)
-        return reply(res, 200, { matches })
+        const url = new URL(req.url || '', 'https://local.invalid')
+        const matchId = url.searchParams.get('matchId')?.trim() || ''
+        if (!matchId) return reply(res, 400, { error: 'A matchId is required.' })
+
+        const result = await store.listMessages(claims.uid, matchId)
+        if (result.status === 'not_found') return reply(res, 404, { error: 'Conversation not found.' })
+        if (result.status === 'forbidden' || result.status === 'blocked') {
+          return reply(res, 403, { error: 'Conversation is not available.' })
+        }
+        if (result.status === 'unavailable') {
+          return reply(res, 409, { error: 'This conversation is no longer active.' })
+        }
+        return reply(res, 200, { messages: result.messages })
       }
 
-      const { targetUid, action } = req.body
-      if (typeof targetUid !== 'string' || !targetUid.trim() || targetUid.trim() === claims.uid) {
-        return reply(res, 400, { error: 'A valid target user is required.' })
+      const { matchId, text } = req.body
+      if (typeof matchId !== 'string' || !matchId.trim()) {
+        return reply(res, 400, { error: 'A matchId is required.' })
       }
-      if (typeof action !== 'string' || !ALLOWED_ACTIONS.has(action)) {
-        return reply(res, 400, { error: 'Action must be "like" or "pass".' })
-      }
-
-      const result = await store.recordInteraction(
-        claims.uid,
-        targetUid.trim(),
-        action,
-        timestamp,
-      )
-      if (result.status === 'not_found') return reply(res, 404, { error: 'Profile not found.' })
-      if (result.status === 'blocked') {
-        return reply(res, 403, { error: 'Interaction is not available.' })
-      }
-      if (result.status === 'already_recorded') {
-        return reply(res, 200, result)
+      if (typeof text !== 'string' || text.trim().length < 1 || text.trim().length > 1000 ||
+          /[<>]/u.test(text)) {
+        return reply(res, 400, { error: 'Message must be 1–1000 characters without angle brackets.' })
       }
 
-      return reply(res, 201, result)
+      const result = await store.sendMessage(claims.uid, matchId.trim(), text.trim(), timestamp)
+      if (result.status === 'not_found') return reply(res, 404, { error: 'Conversation not found.' })
+      if (result.status === 'forbidden' || result.status === 'blocked') {
+        return reply(res, 403, { error: 'You cannot message this user.' })
+      }
+      if (result.status === 'unavailable') {
+        return reply(res, 409, { error: 'This conversation is no longer active.' })
+      }
+      return reply(res, 201, { message: result.message })
     } catch (error) {
       if (error instanceof ChangesPaused) return reply(res, 423, { error: error.message })
-      console.error('Interaction request failed.')
-      return reply(res, 503, { error: 'Interaction service is temporarily unavailable.' })
+      console.error('Messaging request failed.')
+      return reply(res, 503, { error: 'Messaging service is temporarily unavailable.' })
     }
   }
 }
 
-export default createInteractionsHandler()
+export default createMessagesHandler()

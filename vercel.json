@@ -30,5 +30,11 @@
         }
       ]
     }
+  ],
+  "rewrites": [
+    {
+      "source": "/api/(conversations|daily-seven|interactions|messages|moderation|safety)",
+      "destination": "/api/router?route=$1"
+    }
   ]
 }

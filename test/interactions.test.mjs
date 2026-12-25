@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createInteractionsHandler } from '../api/interactions.mjs'
+import { createInteractionsHandler } from '../api/_handlers/interactions.mjs'
 
 function mockResponse() {
   return {

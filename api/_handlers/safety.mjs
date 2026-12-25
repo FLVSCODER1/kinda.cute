@@ -1,7 +1,7 @@
-import { ChangesPaused } from '../server/privacy-controls.mjs'
-import { emergencyPaused } from '../server/emergency.mjs'
-import { getFirebaseAccountService } from '../server/firebase-admin.mjs'
-import { registerSession } from '../server/session-ledger.mjs'
+import { ChangesPaused } from '../../server/privacy-controls.mjs'
+import { emergencyPaused } from '../../server/emergency.mjs'
+import { getFirebaseAccountService } from '../../server/firebase-admin.mjs'
+import { registerSession } from '../../server/session-ledger.mjs'
 
 const REPORT_REASONS = new Set([
   'harassment',
