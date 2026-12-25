@@ -7,6 +7,7 @@ import { roster, startDemo } from '../public/deck.mjs'
 import { build } from '../scripts/build.mjs'
 
 const appFiles = [
+  'private-editor.mjs',
   'account-cards.mjs', 'cards.css', 'art.mjs', 'pack.mjs', 'editor.mjs', 'editor.css', 'customize.mjs',
   'app.css',
   'app-icon-192.png',

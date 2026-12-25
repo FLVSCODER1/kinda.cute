@@ -28,7 +28,7 @@
         <p class="description" id="auth-description">
           Sign in with your verified student account.
         </p>
-        <form id="account-form" class="account-form">
+        <form method="post" id="account-form" class="account-form">
           <label for="account-email">School email</label>
           <input id="account-email" name="email" autocapitalize="none" spellcheck="false" aria-describedby="email-guidance" type="email" autocomplete="email" required />
           <p id="email-guidance" class="account-hint" hidden></p>
@@ -166,6 +166,7 @@
           <div id="editor-host"></div>
         </div>
         <div id="settings-view" hidden>
+          <p id="account-fallback" role="status" hidden>Some views are unavailable. Your account settings and help are still available.</p>
           <div id="privacy-panel" hidden>
             <div id="admin-updates" role="status" hidden></div>
             <details id="verification-settings" name="settings-section">

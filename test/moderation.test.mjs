@@ -22,6 +22,7 @@ function mockResponse() {
 }
 
 function makeService({
+  email = 'staff@example.invalid',
   reviewerClaim = true,
   userReviewerClaim = true,
   disabled = false,
@@ -34,15 +35,15 @@ function makeService({
     auth: {
       async verifyIdToken(token) {
         calls.push(['verify', token])
-        if (token !== 'valid-token') throw new Error('Invalid token')
-        return { uid: 'mod-1', reviewer: reviewerClaim }
+        if (token !== 'valid-reviewer-token-fixture') throw new Error('Invalid token')
+        return { uid: 'mod-1', email, email_verified: true, verificationReviewer: reviewerClaim }
       },
       async getUser(uid) {
         calls.push(['getUser', uid])
         return {
           uid,
           disabled,
-          customClaims: { reviewer: userReviewerClaim },
+          email, emailVerified: true, customClaims: { verificationReviewer: userReviewerClaim },
         }
       },
     },
@@ -71,7 +72,7 @@ function makeReq(overrides = {}) {
     method: 'GET',
     url: '/api/moderation?status=open',
     headers: {
-      authorization: 'Bearer valid-token',
+      authorization: 'Bearer valid-reviewer-token-fixture',
       origin: 'https://app.example',
       host: 'app.example',
     },
@@ -161,5 +162,13 @@ test('moderation POST maps not_found and already_resolved', async () => {
       body: { reportId: 'rep-1', resolution: 'action_taken' },
     }), res)
     assert.equal(res.statusCode, expectedCode)
+  }
+})
+test('reports check current staff permission, token permission and account type', async () => {
+  for (const options of [{reviewerClaim:false}, {userReviewerClaim:false}, {disabled:true},
+    {email:'student@student.allenisd.org'}]) {
+    const res = mockResponse()
+    await createModerationHandler({getService:makeService(options)})(makeReq(),res)
+    assert.equal(res.statusCode,403)
   }
 })

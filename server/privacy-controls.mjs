@@ -63,7 +63,7 @@ export async function exportAccount({ db, store }, actor, now) {
 // successful closures expire, well after existing Firebase tokens have expired.
 export async function eraseOwnAccount({ db, auth }, actor, now) {
   const { uid, user } = actor
-  if (user.customClaims?.verificationReviewer || user.customClaims?.safetyReviewer) return 'manual'
+  if (user.customClaims?.verificationReviewer) return 'manual'
   const lock = marker(db, uid)
   const ref = name => db.collection(name).doc(uid)
   const request = kind => db.collection('privacyCases').doc(uid + '-' + kind)

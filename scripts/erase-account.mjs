@@ -28,7 +28,7 @@ export async function erase({ db, auth }, uid, version, apply = false, photos = 
     return 'Reconciled the interrupted closure.'
   }
   if (!user.emailVerified || !/^[^@\s]+@student\.allenisd\.org$/i.test(user.email) ||
-      user.customClaims?.verificationReviewer || user.customClaims?.safetyReviewer ||
+      user.customClaims?.verificationReviewer ||
       (user.disabled && row.state !== 'erasing')) throw new Error('Manual eligibility check required.')
   const draft = (await ref('previewPhotoDrafts').get()).data()
   const provider = draft?.photoId && photos(uid)

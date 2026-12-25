@@ -17,6 +17,7 @@ const SHELL = [
   '/art.mjs',
   '/editor.mjs',
   '/customize.mjs',
+  '/private-editor.mjs',
   '/account-cards.mjs',
   '/safety.mjs',
   ...PREVIEW_ASSETS,

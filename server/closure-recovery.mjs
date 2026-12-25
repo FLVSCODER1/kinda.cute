@@ -16,7 +16,7 @@ export async function recoverClosures(db, auth, now) {
       const user = await auth.getUser(uid)
       if (user.disabled !== true || user.metadata?.creationTime !== lock.createdAt ||
           !/^[^@\s]+@student\.allenisd\.org$/i.test(user.email) ||
-          user.customClaims?.verificationReviewer || user.customClaims?.safetyReviewer) {
+          user.customClaims?.verificationReviewer) {
         result.blocked++
         continue
       }

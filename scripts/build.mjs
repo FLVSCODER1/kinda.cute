@@ -25,6 +25,7 @@ async function buildSamples(destination) {
 
 const demoFiles = ['public/deck.mjs', 'public/samples.html']
 const appFiles = [
+  'public/private-editor.mjs',
   'public/account-cards.mjs',
   'public/art.mjs',
   'public/pack.mjs',

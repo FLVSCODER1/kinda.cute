@@ -49,11 +49,10 @@ function fixture({ age = 0, failDelete = false } = {}) {
         if (failDelete) throw new Error('simulated outage')
         actions.push(['delete', owner])
       },
-      verifyIdToken: async () => ({ uid, email, email_verified: true, verificationReviewer,
-        auth_time: Math.floor(Date.now() / 1000) - age,
-        safetyReviewer: uid !== 'basic' }),
+      verifyIdToken: async () => ({ uid, email, email_verified: true, verificationReviewer: verificationReviewer && uid !== 'basic',
+        auth_time: Math.floor(Date.now() / 1000) - age }),
       getUser: async () => ({ email, emailVerified: true,
-        customClaims: { verificationReviewer, safetyReviewer: ['staff','secondStaff'].includes(uid) } }),
+        customClaims: { verificationReviewer: verificationReviewer && uid !== 'revoked' } }),
     }
     const handler = privacyHandler(() => ({ db, auth, store: { consumeRateLimit: () => allowed,
       getProfile: async owner => rows.get('profiles/' + owner) } }))
@@ -500,4 +499,12 @@ test('audit downloads require current safety access and record only an authoriza
   assert.equal(audit.length, 1)
   assert.equal(audit[0].action, 'history-export-authorized')
   assert.equal(audit[0].id, null)
+})
+
+test('verification staff can open all four staff views with current credentials only', async () => {
+  const { call } = fixture()
+  for (const body of [null, { action: 'resolved' }, { action: 'history' }, { action: 'maintenance' }]) {
+    assert.equal((await call('staff', body)).code, 200)
+    for (const id of ['basic', 'revoked']) assert.equal((await call(id, body)).code, 403)
+  }
 })

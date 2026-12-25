@@ -97,8 +97,11 @@ with sync_playwright() as p:
         page.fill('#account-password','mock-test-only')
         assert page.get_attribute('#account-password','type') == 'password'
         page.click('#auth-submit')
+        page.locator('#app-sessions p').wait_for(state='attached')
+        assert page.is_enabled('button[data-view=me]')
+        assert not page.is_visible('#account-form')
         page.route('**/api/privacy', lambda route: route.fulfill(status=503, json={'status':'unavailable'}), times=1)
-        page.click('[data-view=settings]')
+        page.click('button[data-view=settings]')
         with page.expect_request('**/api/privacy') as retry:
             page.get_by_text('Retry loading settings', exact=True).click()
         assert retry.value.method == 'GET'

@@ -57,11 +57,10 @@ export function privacyHandler(getService = async () =>
     try {
       const { auth, db, store } = await getService()
       const actor = await currentFirebaseIdentity(auth, token)
-      const { uid, email, claims, user } = actor
+      const { uid, email, claims } = actor
       const student = /^[^@\s]+@student\.allenisd\.org$/.test(email)
       const reviewer = isVerificationReviewer(actor)
-      const staff = !student && reviewer && claims.safetyReviewer === true &&
-        user.customClaims?.safetyReviewer === true
+      const staff = !student && reviewer
       if (!safeId(uid) || (!staff && (!student || reviewer))) return fail(403)
       const now = Date.now()
       if (!await store.consumeRateLimit('privacy-' + uid, now, 30, 60000)) return fail(429)

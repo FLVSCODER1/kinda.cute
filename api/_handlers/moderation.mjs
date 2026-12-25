@@ -1,6 +1,6 @@
 import { emergencyPaused } from '../../server/emergency.mjs'
 import { getFirebaseAccountService } from '../../server/firebase-admin.mjs'
-import { registerSession } from '../../server/session-ledger.mjs'
+import { currentFirebaseIdentity, FirebaseIdentityError, isVerificationReviewer } from '../../server/firebase-identity.mjs'
 
 const RESOLUTIONS = new Set(['dismissed', 'action_taken'])
 const REPORT_STATUSES = new Set(['open', 'dismissed', 'action_taken'])
@@ -57,20 +57,12 @@ export function createModerationHandler({
 
     try {
       const { auth, store } = getService()
-      const claims = await auth.verifyIdToken(token, true)
-      const user = await auth.getUser(claims.uid)
-      const isReviewer = !user.disabled &&
-        claims.reviewer === true &&
-        user.customClaims?.reviewer === true
-      if (!isReviewer) {
-        return reply(res, 403, { error: 'Reviewer access is required.' })
+      const actor = await currentFirebaseIdentity(auth, token)
+      if (!isVerificationReviewer(actor) || actor.email.endsWith('@student.allenisd.org')) {
+        return reply(res, 403, { error: 'Staff reviewer access is required.' })
       }
-
+      const { claims } = actor
       const timestamp = now()
-      if (await registerSession(auth, claims, token, timestamp) === false) {
-        return reply(res, 401, { error: 'Sign in again to continue.' })
-      }
-
       const allowed = await store.consumeRateLimit(
         `moderation-${claims.uid}`,
         timestamp,
@@ -116,6 +108,7 @@ export function createModerationHandler({
       await store.auditReview(claims.uid, `report_${resolution}`, reportId.trim(), timestamp)
       return reply(res, 200, result)
     } catch (error) {
+      if (error instanceof FirebaseIdentityError) return reply(res, error.status, { error: error.message })
       console.error('Moderation request failed.')
       return reply(res, 503, { error: 'Moderation service is temporarily unavailable.' })
     }

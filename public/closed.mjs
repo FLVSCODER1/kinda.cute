@@ -1,4 +1,3 @@
-import { discoverCards, editCard } from './account-cards.mjs'
 const previewDeck = null
 import { clean, key, suggestions } from './interests.mjs'
 import { localPhoto, verificationPhotoInfo } from './photo.mjs'
@@ -1236,7 +1235,31 @@ async function showDailySeven(profile = currentProfile, view = 'pack') {
   verificationSection.hidden = false
   dailySevenPanel.hidden = false
   disposeEditor?.()
-  disposeEditor = editCard(editorHost, profile, saveCard, () => selectView('pack'))
+  disposeEditor = null
+  // Isolate optional views so a module error cannot disable account recovery.
+  for (const tab of views) tab.disabled = true
+  const [editor, cards] = await Promise.allSettled([
+    import('./private-editor.mjs'), import('./account-cards.mjs'),
+  ])
+  if (session !== idToken) return
+  const discoverCards = cards.status === 'fulfilled' && cards.value.discoverCards
+  if (editor.status === 'fulfilled') {
+    try {
+      disposeEditor = editor.value.editCard(editorHost, profile, saveCard,
+        discoverCards ? () => selectView('pack') : null)
+    } catch {
+      editorHost.shadowRoot?.replaceChildren()
+    }
+  }
+  for (const tab of views) {
+    tab.disabled = tab.dataset.view === 'me' ? !disposeEditor :
+      tab.dataset.view !== 'settings' && !discoverCards
+  }
+  document.querySelector('#account-fallback').hidden = Boolean(discoverCards && disposeEditor)
+  if (!discoverCards || (view === 'me' && !disposeEditor)) {
+    selectView(view === 'me' && disposeEditor ? 'me' : 'settings')
+    return
+  }
   dailySevenStatus.textContent = 'Checking pilot availability…'
   discovery.shadowRoot?.replaceChildren()
   activeMatch = null
@@ -1432,6 +1455,7 @@ accountForm?.addEventListener('submit', async event => {
       return
     }
     accountForm.elements.password.value = ''
+    accountStatus.textContent = ''
     idToken = body.idToken
     updateActivity()
     privacyPanel.hidden = false

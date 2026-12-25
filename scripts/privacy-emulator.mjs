@@ -20,7 +20,7 @@ const revoked = new Set()
 const studentEmail = 'example@student.allenisd.org'
 const claimsFor = id => ({
   uid: id, email: id === staff ? 'staff@example.invalid' : studentEmail,
-  verificationReviewer: id === staff, safetyReviewer: id === staff,
+  verificationReviewer: id === staff,
   email_verified: true, exp: Math.floor(Date.now()/1000) + 3600, auth_time: Math.floor(Date.now() / 1000),
 })
 const auth = {
