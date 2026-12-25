@@ -1,1 +1,1 @@
-export { default, createModerationHandler } from '../../api/moderation.mjs'
+export { default, createModerationHandler } from '../../api/_handlers/moderation.mjs'
